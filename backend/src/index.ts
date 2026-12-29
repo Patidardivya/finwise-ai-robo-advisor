@@ -3,6 +3,7 @@ import { prisma } from "./db.js";
 import { checkAIService } from "./ai.js";
 import { authRouter } from "./auth.js";
 import { riskRouter } from "./risk.js";
+import { portfolioRouter } from "./portfolio.js";
 
 const app = express();
 const PORT = 4000;
@@ -11,6 +12,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "16kb" }));
 app.use("/api/auth", authRouter);
 app.use("/api/risk", riskRouter);
+app.use("/api/portfolio", portfolioRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({

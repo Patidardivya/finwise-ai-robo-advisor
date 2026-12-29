@@ -1,7 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
-  moduleFormat = "esm"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
   importFileExtension = "js"
 }
 
@@ -28,7 +28,7 @@ enum RiskLevel {
 model RiskAssessment {
   id                   String    @id @default(uuid()) @db.Uuid
   userId               String    @db.Uuid
-  questionnaireVersion Int      @default(1)
+  questionnaireVersion Int       @default(1)
   answers              Json
   toleranceScore       Int
   capacityScore        Int
@@ -38,5 +38,22 @@ model RiskAssessment {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  portfolioSimulations PortfolioSimulation[]
+
   @@index([userId, createdAt])
+}
+
+model PortfolioSimulation {
+  id               String   @id @default(uuid()) @db.Uuid
+  riskAssessmentId String   @db.Uuid
+  engineVersion    String
+  allocations      Json
+  totalAllocation  Int
+  purpose          String
+  notice           String
+  createdAt        DateTime @default(now())
+
+  riskAssessment RiskAssessment @relation(fields: [riskAssessmentId], references: [id], onDelete: Cascade)
+
+  @@index([riskAssessmentId, createdAt])
 }
