@@ -1,5 +1,6 @@
 import express from "express";
 import { prisma } from "./db.js";
+import { checkAIService } from "./ai.js";
 
 const app = express();
 const PORT = 4000;
@@ -17,15 +18,26 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/health/db", async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-
-    res.json({
-      status: "ok",
-      database: "connected"
-    });
+    res.json({ status: "ok", database: "connected" });
   } catch {
     res.status(503).json({
       status: "error",
       database: "unavailable"
+    });
+  }
+});
+
+app.get("/api/health/ai", async (_req, res) => {
+  try {
+    await checkAIService();
+    res.json({
+      status: "ok",
+      aiService: "connected"
+    });
+  } catch {
+    res.status(503).json({
+      status: "error",
+      aiService: "unavailable"
     });
   }
 });
