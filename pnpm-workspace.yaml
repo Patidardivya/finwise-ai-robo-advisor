@@ -3,3 +3,11 @@ pmOnFail: ignore
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
+
+packages:
+  - 'backend'
+
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: false
+  prisma: false
