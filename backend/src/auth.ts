@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
@@ -197,9 +197,11 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   }
 });
 
-// Authenticated profile
+// Reusable authentication middleware
 
-authRouter.get("/me", async (req, res) => {
+export const requireAuth: RequestHandler = async (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+
   const authorization = req.headers.authorization;
   const match = /^Bearer (\S+)$/i.exec(authorization ?? "");
 
@@ -237,12 +239,39 @@ authRouter.get("/me", async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: publicUser
+      select: { id: true }
     });
 
     if (!user) {
       res.status(401).json({
         error: "Authentication failed"
+      });
+      return;
+    }
+
+    res.locals.authUserId = user.id;
+    next();
+  } catch {
+    res.status(503).json({
+      error: "Authentication service unavailable"
+    });
+  }
+};
+
+// Authenticated profile
+
+authRouter.get("/me", requireAuth, async (_req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: {
+        id: res.locals.authUserId
+      },
+      select: publicUser
+    });
+
+    if (!user) {
+      res.status(404).json({
+        error: "User not found"
       });
       return;
     }
