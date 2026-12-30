@@ -1,3 +1,5 @@
+import { USE_MOCK_API } from '@/services/apiClient'
+import { todayISO } from '@/utils/format'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { financeService } from '@/services/financeService'
 import type { AsyncStatus } from '@/types/app'
@@ -130,7 +132,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ...data,
       status,
       loadError,
-      currentMonth: latestMonth(data.transactions),
+      currentMonth: USE_MOCK_API ? latestMonth(data.transactions) : todayISO().slice(0, 7),
       reload,
       addTransaction,
       updateTransaction,

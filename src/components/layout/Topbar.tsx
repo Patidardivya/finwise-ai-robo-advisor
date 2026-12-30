@@ -1,3 +1,4 @@
+import { useAuth } from '@/hooks/AuthProvider'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Bell, Menu, Moon, Search, Settings, Sun, UserRound } from 'lucide-react'
@@ -98,6 +99,8 @@ function NotificationsMenu() {
 
 function ProfileMenu() {
   const { profile } = usePreferences()
+  const { signOut, status } = useAuth()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
@@ -131,6 +134,19 @@ function ProfileMenu() {
           <Link to="/settings" onClick={close} className={itemClass}>
             <Settings aria-hidden="true" /> Settings
           </Link>
+          {status === 'authenticated' && (
+            <button
+              type="button"
+              className={itemClass}
+              onClick={async () => {
+                await signOut()
+                close()
+                navigate('/login', { replace: true })
+              }}
+            >
+              Sign out
+            </button>
+          )}
         </div>
       )}
     </div>

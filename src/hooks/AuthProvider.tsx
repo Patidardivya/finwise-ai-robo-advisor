@@ -1,3 +1,5 @@
+import { request } from '@/services/apiClient'
+import { AUTH_EXPIRED_EVENT } from '@/services/apiClient'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { authService, AuthNotConfiguredError } from '@/services/authService'
 import type { AuthenticatedUser, RegistrationInput, SignInInput } from '@/types/auth'
@@ -11,6 +13,7 @@ interface AuthContextValue {
   refreshSession: () => Promise<void>
   signIn: (input: SignInInput) => Promise<void>
   register: (input: RegistrationInput) => Promise<void>
+  updateProfile: (name: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -68,9 +71,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null)
   }, [])
 
+  useEffect(() => {
+    function handleExpiredSession() {
+      setUser(null)
+      setStatus('anonymous')
+      setError(null)
+    }
+
+    window.addEventListener(
+      AUTH_EXPIRED_EVENT,
+      handleExpiredSession,
+    )
+
+    return () => {
+      window.removeEventListener(
+        AUTH_EXPIRED_EVENT,
+        handleExpiredSession,
+      )
+    }
+  }, [])
+
+  const updateProfile = useCallback(async (name: string) => {
+    const result = await request<{ user: AuthenticatedUser }>(
+      'auth/me',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ name }),
+      },
+    )
+
+    setUser(result.user)
+  }, [])
+
   const value = useMemo(
-    () => ({ status, user, error, refreshSession, signIn, register, signOut }),
-    [status, user, error, refreshSession, signIn, register, signOut],
+    () => ({ status, user, error, refreshSession, signIn, register, updateProfile, signOut }),
+    [status, user, error, refreshSession, signIn, register, updateProfile, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

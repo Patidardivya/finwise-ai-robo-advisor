@@ -1,3 +1,4 @@
+import { USE_MOCK_API } from '@/services/apiClient'
 import { useMemo, useState } from 'react'
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, PiggyBank, Plus, Scale, Sparkles, Target, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
@@ -49,6 +50,12 @@ function Overview() {
   const [adding, setAdding] = useState(false)
 
   const data = useMemo(() => {
+    const recentMonths = [currentMonth]
+
+    for (let i = 0; i < 5; i += 1) {
+      recentMonths.unshift(previousMonthKey(recentMonths[0]!))
+    }
+
     const summary = summarizeMonth(transactions, currentMonth)
     const prevKey = previousMonthKey(currentMonth)
     const previous = summarizeMonth(transactions, prevKey)
@@ -62,7 +69,7 @@ function Overview() {
       prevLabel: formatMonth(prevKey, 'long'),
       totals,
       essentials,
-      series: monthlySeries(transactions),
+      series: monthlySeries(transactions, USE_MOCK_API ? undefined : recentMonths),
       observations: buildObservations(transactions, budgets, currentMonth, money).slice(0, 3),
       budgetLimit,
       budgetSpent,
@@ -111,7 +118,7 @@ function Overview() {
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Income vs. spending" description="Last six months, sample data" />
+          <CardHeader title="Income vs. spending" description={USE_MOCK_API ? "Sample data" : "Last six calendar months"} />
           <CardBody>
             <IncomeExpenseChart data={data.series} />
           </CardBody>

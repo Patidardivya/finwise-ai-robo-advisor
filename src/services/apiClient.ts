@@ -2,6 +2,18 @@
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 export const USE_MOCK_API = API_BASE_URL.length === 0
 
+export const AUTH_EXPIRED_EVENT = 'finwise-auth-expired'
+
+let accessToken: string | null = null
+
+export function setAccessToken(token: string | null) {
+  accessToken = token
+}
+
+export function getAccessToken() {
+  return accessToken
+}
+
 export class ApiError extends Error {
   readonly status: number | null
   readonly code?: string
@@ -22,6 +34,21 @@ export class ApiContractNotConfiguredError extends Error {
 }
 
 function apiUrl(path: string) {
+  if (API_BASE_URL === '/api') {
+    const url = new URL(
+      path.replace(/^\/+/, ''),
+      `${window.location.origin}/api/`,
+    )
+
+    if (
+      url.origin !== window.location.origin ||
+      !url.pathname.startsWith('/api/')
+    ) {
+      throw new ApiError('Invalid API path.', null, 'API_CONFIG_INVALID')
+    }
+
+    return url
+  }
   if (USE_MOCK_API) {
     throw new ApiContractNotConfiguredError('Set VITE_API_BASE_URL to the Express API before making backend requests.')
   }
@@ -40,7 +67,11 @@ function apiUrl(path: string) {
     throw new ApiError('Use HTTPS for the Express API outside local development.', null, 'API_CONFIG_INVALID')
   }
   const basePath = `${base.origin}${base.pathname.replace(/\/+$/, '')}/`
-  return new URL(path.replace(/^\/+/, ''), basePath)
+  const url = new URL(path.replace(/^\/+/, ''), basePath)
+  if (!url.href.startsWith(basePath)) {
+    throw new ApiError('Invalid API path.', null, 'API_CONFIG_INVALID')
+  }
+  return url
 }
 
 async function send(path: string, init: RequestInit) {
@@ -53,7 +84,33 @@ async function send(path: string, init: RequestInit) {
   }
 
   try {
-    return await fetch(url, { ...init, credentials: 'include', headers })
+    const token = accessToken
+    const publicAuth = ['auth/login', 'auth/register'].includes(
+      path.replace(/^\/+/, ''),
+    )
+
+    if (token && !publicAuth) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+
+    const response = await fetch(url, {
+      ...init,
+      credentials: 'omit',
+      redirect: 'error',
+      headers,
+    })
+
+    if (
+      response.status === 401 &&
+      token &&
+      !publicAuth &&
+      accessToken === token
+    ) {
+      setAccessToken(null)
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+    }
+
+    return response
   } catch (error) {
     const detail = error instanceof Error ? ` ${error.message}` : ''
     throw new ApiError(`Could not connect to the Express API.${detail}`, null, 'API_UNAVAILABLE')
@@ -67,7 +124,7 @@ async function throwResponseError(response: Response): Promise<never> {
     const body: unknown = await response.json()
     if (body && typeof body === 'object') {
       const error = 'error' in body ? body.error : body
-      if (error && typeof error === 'object') {
+      if (typeof error === 'string') { message = error } else if (error && typeof error === 'object') {
         if ('message' in error && typeof error.message === 'string') message = error.message
         if ('code' in error && typeof error.code === 'string') code = error.code
       }

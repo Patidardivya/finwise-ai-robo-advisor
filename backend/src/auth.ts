@@ -38,7 +38,7 @@ const loginSchema = z.object({
 
 const registerSchema = loginSchema.extend({
   name: z.string().trim().min(2).max(100),
-  password: z.string().min(15).max(128)
+  password: z.string().min(8).max(15)
 });
 
 const publicUser = {
@@ -280,6 +280,42 @@ authRouter.get("/me", requireAuth, async (_req, res) => {
   } catch {
     res.status(500).json({
       error: "Unable to retrieve profile"
+    });
+  }
+});
+
+
+// Update authenticated user profile
+
+const profileUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(100)
+}).strict();
+
+authRouter.patch("/me", requireAuth, async (req, res) => {
+  const result = profileUpdateSchema.safeParse(req.body);
+
+  if (!result.success) {
+    res.status(400).json({
+      error: "Invalid profile details"
+    });
+    return;
+  }
+
+  try {
+    const user = await prisma.user.update({
+      where: {
+        id: res.locals.authUserId
+      },
+      data: {
+        name: result.data.name
+      },
+      select: publicUser
+    });
+
+    res.json({ user });
+  } catch {
+    res.status(500).json({
+      error: "Unable to update profile"
     });
   }
 });

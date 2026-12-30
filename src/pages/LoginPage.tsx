@@ -42,7 +42,8 @@ export default function LoginPage() {
     else if (mode === 'register' && name.trim().length > 60) nextErrors.name = 'Keep your name under 60 characters.'
     if (!isValidEmail(email)) nextErrors.email = 'Enter a valid email address.'
     if (!password) nextErrors.password = 'Enter your password.'
-    else if (mode === 'register' && password.length < 8) nextErrors.password = 'Use at least 8 characters.'
+    else if (mode === 'register' && password.length < 8) nextErrors.password = 'Password must contain 8-15 characters.'
+    else if (mode === 'register' && password.length > 15) nextErrors.password = 'Password must contain 8-15 characters.'
     else if (password.length > 128) nextErrors.password = 'Password must be 128 characters or fewer.'
     if (mode === 'register' && password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.'
 
@@ -95,7 +96,7 @@ export default function LoginPage() {
         </div>
         <p className="relative z-10 flex items-center gap-2 text-xs leading-relaxed text-inverse-muted">
           <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          This prototype does not connect to a real authentication service.
+          Authentication uses the FinWise AI backend when configured.
         </p>
       </aside>
 
@@ -113,7 +114,7 @@ export default function LoginPage() {
               </div>
               <CardBody className="gap-5 px-5 py-5 sm:px-7 sm:py-6">
                 <div role="status" className="rounded-lg border border-ai/20 bg-ai-soft/60 px-3 py-2.5 text-xs leading-relaxed text-ai-foreground">
-                  Authentication is not connected. Submitting will not sign you in or create an account; passwords are not saved.
+                  Sign in or register using the FinWise AI backend. Your session ends when you reload or close this page.
                 </div>
                 <div className="grid grid-cols-2 rounded-lg border border-border bg-muted p-1" role="group" aria-label="Authentication mode">
                   <button

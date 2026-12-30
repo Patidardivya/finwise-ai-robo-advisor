@@ -4,6 +4,7 @@ import { checkAIService } from "./ai.js";
 import { authRouter } from "./auth.js";
 import { riskRouter } from "./risk.js";
 import { portfolioRouter } from "./portfolio.js";
+import { financeRouter } from "./finance.js";
 
 const app = express();
 const PORT = 4000;
@@ -13,6 +14,7 @@ app.use(express.json({ limit: "16kb" }));
 app.use("/api/auth", authRouter);
 app.use("/api/risk", riskRouter);
 app.use("/api/portfolio", portfolioRouter);
+app.use("/api/finance", financeRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({

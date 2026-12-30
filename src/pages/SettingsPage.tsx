@@ -1,3 +1,5 @@
+import { useAuth } from '@/hooks/AuthProvider'
+import { USE_MOCK_API } from '@/services/apiClient'
 import { useState, type FormEvent } from 'react'
 import { Download, KeyRound, Lock, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
 import type { NotificationPreferences } from '@/types/app'
@@ -25,8 +27,8 @@ export default function SettingsPage() {
     <div className="flex flex-col gap-6 animate-rise">
       <PageHeader title="Settings" description="Manage your profile, preferences and account." />
       <PrototypeNotice>
-        Profile, currency and notification preferences last for this session. Theme and learning progress are saved in this browser when storage is available.
-        Sample financial records reset on refresh; nothing is synchronized to an account or sent to a server.
+        In live mode, your profile and financial records are saved to your account. Theme and learning progress are browser-local.
+        Notification preferences are not yet synchronized with the backend.
       </PrototypeNotice>
       <div className="grid gap-6 xl:grid-cols-2">
         <ProfileSection />
@@ -43,12 +45,13 @@ export default function SettingsPage() {
 
 function ProfileSection() {
   const { profile, setProfile } = usePreferences()
+  const { updateProfile } = useAuth()
   const { notify } = useToast()
   const [form, setForm] = useState(profile)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const dirty = JSON.stringify(form) !== JSON.stringify(profile)
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const found: Record<string, string> = {}
     if (!form.name.trim()) found.name = 'Enter your name.'
@@ -56,8 +59,27 @@ function ProfileSection() {
     if (!isValidEmail(form.email)) found.email = 'Enter a valid email address.'
     setErrors(found)
     if (Object.keys(found).length) return
-    setProfile({ ...form, name: form.name.trim(), email: form.email.trim() })
-    notify('Profile saved for this session')
+    try {
+      if (USE_MOCK_API) {
+        setProfile({
+          ...form,
+          name: form.name.trim(),
+          email: form.email.trim(),
+        })
+        notify('Profile saved for this session')
+      } else {
+        await updateProfile(form.name.trim())
+        setForm({ ...form, name: form.name.trim() })
+        notify('Profile saved successfully')
+      }
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : 'Unable to save profile',
+        'info',
+      )
+    }
   }
 
   return (
@@ -76,7 +98,7 @@ function ProfileSection() {
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoComplete="name" />
           </Field>
           <Field label="Email" error={errors.email}>
-            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />
+            <Input type="email" readOnly={!USE_MOCK_API} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setForm(profile)} disabled={!dirty}>
@@ -112,14 +134,14 @@ function PreferencesSection() {
             ]}
           />
         </div>
-        <Field label="Currency display" hint="Demo financial amounts are denominated in INR and are not converted when you change this display preference.">
+        <Field label="Currency display" hint={USE_MOCK_API ? "Demo currency display only." : "Live financial records currently support INR only."}>
           <Select
             value={currency}
             onChange={(e) => {
               if (isCurrencyCode(e.target.value)) setCurrency(e.target.value)
             }}
           >
-            {CURRENCY_OPTIONS.map((c) => (
+            {CURRENCY_OPTIONS.filter((c) => USE_MOCK_API || c.code === "INR").map((c) => (
               <option key={c.code} value={c.code}>
                 {c.label}
               </option>
@@ -156,7 +178,7 @@ function AccountSection() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const unavailable = () => notify('Not available in this prototype', 'info')
   const rows = [
-    { icon: KeyRound, title: 'Change password', description: 'Unavailable until a real authentication service is connected.', action: 'Change' },
+    { icon: KeyRound, title: 'Change password', description: 'Password change is not implemented yet.', action: 'Change' },
     { icon: Download, title: 'Export data', description: 'Data export is not implemented in this prototype.', action: 'Export' },
   ]
   return (
@@ -210,8 +232,8 @@ function PrivacySection() {
     <Card>
       <CardHeader title="Privacy & data" icon={<Lock />} />
       <CardBody className="flex flex-col gap-3 pt-0 text-sm leading-relaxed text-muted-foreground">
-        <p>Financial records and profile preferences use in-memory prototype state and reset on refresh. Theme and learning progress/bookmarks are saved in this browser when storage is available; none of this is account-synchronized.</p>
-        <p>There are no bank connections. Do not enter sensitive financial information in this prototype: records you add are held in page memory only. Passwords are never stored. The mentor uses pre-written answers in mock mode and remains unavailable until the Express integration contract is connected.</p>
+        <p>In live mode, financial records and profile details are stored in PostgreSQL. Theme and learning progress remain browser-local.</p>
+        <p>There are no bank connections. Do not enter sensitive financial information in this prototype: use synthetic test data during development. Passwords are stored as hashes by the backend. The mentor uses pre-written answers in mock mode and remains unavailable until the Express integration contract is connected.</p>
         <p>The mentor provides general education only and isn’t a substitute for a qualified financial professional.</p>
       </CardBody>
     </Card>
