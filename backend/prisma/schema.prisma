@@ -10,13 +10,16 @@ datasource db {
 }
 
 model User {
-  id              String           @id @default(uuid()) @db.Uuid
-  name            String
-  email           String           @unique
-  passwordHash    String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  riskAssessments RiskAssessment[]
+  financeTransactions FinanceTransaction[]
+  financeBudgets      FinanceBudget[]
+  financeGoals        FinanceGoal[]
+  id                  String               @id @default(uuid()) @db.Uuid
+  name                String
+  email               String               @unique
+  passwordHash        String
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  riskAssessments     RiskAssessment[]
 }
 
 enum RiskLevel {
@@ -56,4 +59,87 @@ model PortfolioSimulation {
   riskAssessment RiskAssessment @relation(fields: [riskAssessmentId], references: [id], onDelete: Cascade)
 
   @@index([riskAssessmentId, createdAt])
+}
+
+enum TransactionKind {
+  income
+  expense
+}
+
+enum FinanceCategory {
+  salary
+  freelance
+  gifts
+  housing
+  groceries
+  dining
+  transport
+  utilities
+  health
+  entertainment
+  shopping
+  education
+  other
+}
+
+model FinanceTransaction {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @db.Uuid
+  description String
+  amountPaise BigInt
+  currency    String          @default("INR") @db.VarChar(3)
+  type        TransactionKind
+  category    FinanceCategory
+  date        DateTime        @db.Date
+  note        String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+model FinanceBudget {
+  id         String          @id @default(uuid()) @db.Uuid
+  userId     String          @db.Uuid
+  category   FinanceCategory
+  limitPaise BigInt
+  currency   String          @default("INR") @db.VarChar(3)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+}
+
+model FinanceGoal {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  name              String
+  targetAmountPaise BigInt
+  savedAmountPaise  BigInt   @default(0)
+  currency          String   @default("INR") @db.VarChar(3)
+  targetDate        DateTime @db.Date
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions FinanceContribution[]
+
+  @@index([userId, createdAt])
+}
+
+model FinanceContribution {
+  id          String   @id @default(uuid()) @db.Uuid
+  goalId      String   @db.Uuid
+  amountPaise BigInt
+  currency    String   @default("INR") @db.VarChar(3)
+  date        DateTime @db.Date
+  createdAt   DateTime @default(now())
+
+  goal FinanceGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, date])
 }

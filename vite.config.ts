@@ -11,8 +11,13 @@ export default defineConfig({
     },
   },
   server: {
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     port: 3000,
-    allowedHosts: ['finwise-ai-9398ceb6d5611b3c.v0.build'],
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:4000',
+        changeOrigin: true,
+      },
+    },
   },
 })

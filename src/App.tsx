@@ -23,6 +23,7 @@ function FinanceDataLayout() {
 
 const LandingPage = lazy(() => import('@/pages/LandingPage'))
 const LoginPage = lazy(() => import('@/pages/LoginPage'))
+const PortfolioPage = lazy(() => import('@/pages/PortfolioPage'))
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'))
 const TransactionsPage = lazy(() => import('@/pages/TransactionsPage'))
 const BudgetsPage = lazy(() => import('@/pages/BudgetsPage'))
@@ -88,6 +89,7 @@ export default function App() {
                   </Route>
                   {(
                     [
+                      ['portfolio', PortfolioPage],
                       ['mentor', MentorPage],
                       ['education', EducationPage],
                       ['education/:lessonId', EducationPage],

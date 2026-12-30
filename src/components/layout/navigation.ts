@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/budgets', label: 'Budgets', icon: PiggyBank },
   { to: '/goals', label: 'Savings Goals', icon: Target },
+  { to: '/portfolio', label: 'Portfolio Planner', icon: Target },
   { to: '/mentor', label: 'AI Money Mentor', icon: Sparkles, ai: true },
   { to: '/insights', label: 'Spending Insights', icon: LineChart },
   { to: '/education', label: 'Financial Education', icon: BookOpen },

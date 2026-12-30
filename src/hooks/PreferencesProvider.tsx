@@ -1,3 +1,5 @@
+import { useAuth } from '@/hooks/AuthProvider'
+import { USE_MOCK_API } from '@/services/apiClient'
 import {
   createContext,
   useCallback,
@@ -68,9 +70,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const resolvedTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
 
   const [currency, setCurrency] = useState<CurrencyCode>('INR')
-  const [profile, setProfile] = useState<UserProfile>(MOCK_PROFILE)
+  const { user } = useAuth()
+
+  const [demoProfile, setProfile] = useState<UserProfile>(MOCK_PROFILE)
+
+  const profile = useMemo<UserProfile>(
+    () => USE_MOCK_API
+      ? demoProfile
+      : {
+          name: user?.name ?? '',
+          email: user?.email ?? '',
+          location: '',
+        },
+    [demoProfile, user],
+  )
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>(MOCK_NOTIFICATION_PREFS)
-  const [notifications, setNotifications] = useState<AppNotification[]>(MOCK_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState<AppNotification[]>(USE_MOCK_API ? MOCK_NOTIFICATIONS : [])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
