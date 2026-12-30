@@ -1,4 +1,5 @@
 import express from "express";
+import { apiSecurityHeaders, requireJsonBody, apiNotFound, apiErrorHandler } from "./security.js";
 import { prisma } from "./db.js";
 import { checkAIService } from "./ai.js";
 import { authRouter } from "./auth.js";
@@ -13,7 +14,13 @@ const app = express();
 const PORT = 4000;
 
 app.disable("x-powered-by");
-app.use(express.json({ limit: "16kb" }));
+app.disable("etag");
+app.use(apiSecurityHeaders);
+app.use(requireJsonBody);
+app.use(express.json({
+  limit: "16kb",
+  inflate: false
+}));
 app.use("/api/auth", authRouter);
 app.use("/api/risk", riskRouter);
 app.use("/api/portfolio", portfolioRouter);
@@ -55,6 +62,9 @@ app.get("/api/health/ai", async (_req, res) => {
     });
   }
 });
+
+app.use(apiNotFound);
+app.use(apiErrorHandler);
 
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`FinWise AI backend running on http://127.0.0.1:${PORT}`);
