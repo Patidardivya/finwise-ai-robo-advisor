@@ -79,9 +79,9 @@ export default function MentorPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone="ai">{MENTOR_STATUS === 'demo' ? 'Demo responses' : 'API integration pending'}</Badge>
+          <Badge tone="ai">{MENTOR_STATUS === 'demo' ? 'Demo responses' : 'Rule-based assistant'}</Badge>
           {messages.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={reset}>
+            <Button variant="ghost" size="sm" onClick={reset} disabled={pending}>
               <RotateCcw aria-hidden="true" />
               New chat
             </Button>
