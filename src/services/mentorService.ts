@@ -1,9 +1,9 @@
 /** In demo mode this returns static educational answers; the Express contract is not wired. */
 import type { ChatMessage } from '@/types/app'
 import { createId } from '@/utils/cn'
-import { ApiContractNotConfiguredError, USE_MOCK_API } from './apiClient'
+import { request, USE_MOCK_API } from './apiClient'
 
-export const MENTOR_STATUS = USE_MOCK_API ? 'demo' : 'integration-pending'
+export const MENTOR_STATUS = USE_MOCK_API ? 'demo' : 'rule-based'
 
 export interface MentorService {
   ask(history: ChatMessage[]): Promise<ChatMessage>
@@ -116,9 +116,19 @@ function answerFor(question: string) {
 export const mentorService: MentorService = {
   async ask(history: ChatMessage[]): Promise<ChatMessage> {
     if (!USE_MOCK_API) {
-      throw new ApiContractNotConfiguredError(
-        'AI Money Mentor is unavailable until its Express API contract is agreed and connected.',
+      const result = await request<{ message: ChatMessage }>(
+        'mentor/chat',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: history.slice(-10).map(
+              ({ role, content }) => ({ role, content }),
+            ),
+          }),
+        },
       )
+
+      return result.message
     }
     const last = history[history.length - 1]
     await new Promise((r) => setTimeout(r, 900 + Math.random() * 700))
