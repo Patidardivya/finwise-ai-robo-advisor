@@ -6,6 +6,8 @@ import { riskRouter } from "./risk.js";
 import { portfolioRouter } from "./portfolio.js";
 import { financeRouter } from "./finance.js";
 import { mentorRouter } from "./mentor.js";
+import { settingsRouter } from "./settings.js";
+import { educationRouter } from "./education.js";
 
 const app = express();
 const PORT = 4000;
@@ -17,6 +19,8 @@ app.use("/api/risk", riskRouter);
 app.use("/api/portfolio", portfolioRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/mentor", mentorRouter);
+app.use("/api/settings", settingsRouter);
+app.use("/api/education", educationRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({
