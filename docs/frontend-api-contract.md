@@ -1,81 +1,259 @@
-# FinWise AI frontend API integration requirements
+# FinWise AI - Frontend API Contract
 
-This is a proposal for a backend contract review, not an implemented backend API. No endpoint paths or request routes are assumed here. The finance and AI services intentionally remain in mock/unavailable modes until the frontend and backend teams agree on the contract.
+## Status
 
-## Target architecture
+Implemented and deployed in FinWise AI 1.0.
 
-```text
-React + TypeScript browser app -> Node.js + Express + TypeScript -> PostgreSQL + Prisma
-                                                        |
-                                                        +-> Python + FastAPI AI/ML service
-```
+This document describes the current Express API,
+not proposed or unimplemented endpoints.
 
-The browser must call Express only. Express owns authentication, authorization, validation and database access, and is the only layer that may call FastAPI. Provider keys, database credentials and other secrets must never use `VITE_*` variables.
+## Base URL
 
-## Unverified paths removed
+Local:
+http://127.0.0.1:4000/api
 
-The former client assumed finance routes such as `/api/finance/snapshot`, `/api/transactions`, `/api/budgets` and `/api/goals`, and called `/mentor/chat` directly on a FastAPI URL. None was verified against an available backend contract. Those calls were removed rather than silently kept as assumed API behavior. The backend team should provide the approved Express route/method/payload mapping before these operations are connected.
+Production:
+https://finwise-ai-robo-advisor.onrender.com/api
 
-## Currency and money
+The frontend uses the same-origin /api path.
+The browser does not communicate directly with FastAPI
+or PostgreSQL.
 
-- INR is the initial demo currency and mock records are denominated in rupees.
-- Current UI/domain money fields are numbers in rupees with no more than two decimal places. They are validated and summed as integer paise in `src/utils/money.ts`.
-- API money fields should use integer paise plus an explicit ISO currency code. Never send formatted strings such as `₹1,25,000` as financial values.
-- Convert with `rupeesToPaise` / `paiseToRupees`; reject values that exceed safe integer range or contain sub-paise precision. Do not silently round user-entered amounts.
-- The currency preference currently changes display formatting only. It does not convert INR sample values or call an exchange-rate provider.
-- The selected currency must be explicit in persisted financial data and API DTOs. Confirm whether the backend will allow one currency per account or multiple currencies before implementation.
+## Authentication
 
-The TypeScript DTO proposals are in `src/types/api.ts`. They are types only; no runtime validation or server contract is implied by them.
+Protected endpoints require:
 
-## Operations that need an agreed contract
+Authorization: Bearer <access-token>
 
-Agree on operation names, route paths, HTTP methods, authorization, payloads and error behavior for:
+Tokens are signed JWTs with a one-hour expiry.
+The current frontend stores access tokens in memory.
 
-- Authentication: fetch current session, sign in, register and sign out. Decide secure cookie/session behavior, CSRF protection, session expiry, registration verification and recovery flows. Passwords must only be sent over HTTPS to Express, never persisted by the browser.
-- Finance snapshot and transactions: create, update, delete, filter by type/category/date/search, and paginate transaction lists.
-- Budgets: create/update/delete and retrieve category budget limits and usage inputs.
-- Savings goals: create/update/delete and record contributions with dates.
-- Financial education: load and save progress, reading position, quiz results and bookmarks for an authenticated user.
-- User settings: load/update currency, theme and notification preferences.
-- Mentor: send conversation context and receive a response via Express; Express may call FastAPI internally.
-- Spending insights: decide whether the API returns prepared summaries or the frontend continues deriving them from transaction data. Current insights are deterministic client-side calculations, not AI predictions.
+## Health Endpoints
 
-The frontend must not add route strings or pretend these operations are live before this agreement.
+| Method | Endpoint | Authentication |
+|--------|----------|----------------|
+| GET | /api/health | No |
+| GET | /api/health/db | No |
+| GET | /api/health/ai | No |
 
-## Proposed request/response shapes
+## Authentication Endpoints
 
-Use the existing TypeScript types as discussion starters:
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| POST | /api/auth/register | Register account |
+| POST | /api/auth/login | Authenticate user |
+| GET | /api/auth/me | Retrieve profile |
+| PATCH | /api/auth/me | Update profile name |
+| POST | /api/auth/change-password | Change password |
+| POST | /api/auth/export | Export account data |
+| POST | /api/auth/delete-account | Delete account |
 
-- Finance records: `TransactionDto`, `BudgetDto`, `SavingsGoalDto` and `FinanceSnapshotDto`, with integer-paise amounts and currency.
-- Transaction list filtering/pagination: `TransactionListQuery` and `PaginatedResponse<T>`.
-- Authentication: `AuthenticatedUser` plus a session response (session credentials should be secure, HTTP-only cookies, not JSON tokens saved in browser storage).
-- Settings: `UserSettingsDto`.
-- Learning: `EducationProgressDto`.
-- Mentor: `MentorRequestDto` and `MentorResponseDto`.
-- Errors: a consistent response body with `code`, safe user-facing `message` and optional `requestId`, represented by `ApiErrorBody`.
+Registration and login are public.
+All other authentication endpoints require a valid JWT.
 
-These shapes and all API paths require backend review before they become a shared contract.
+Registration accepts name, email and password.
+Login accepts email and password.
+The current registration password length is 8-15 characters.
 
-## Frontend behavior today
+Password change requires currentPassword and newPassword.
+A successful password change invalidates earlier sessions.
 
-| Area | Current prototype behavior | Backend readiness |
-|---|---|---|
-| Authentication | Honest unavailable placeholder; no password/token persistence | `AuthService` boundary, session state and protected-route wrapper exist. Demo routes remain accessible while auth is unconfigured. |
-| Transactions, budgets, goals | Illustrative mock snapshot and mutation results kept in React memory; refresh restores originals | Typed `FinanceService` boundary; configured API currently reports that operations are not wired. No assumed routes remain. |
-| Financial education | Lesson content is bundled; progress/bookmarks/reading/quiz results use this browser's local storage | DTO and service interface proposed; current progress is not user/account synchronized. |
-| AI Money Mentor | Pre-written educational demo answers when mock mode is active | Direct FastAPI URL/call removed. With an Express base URL configured, mentor shows an unavailable state until the Express contract is agreed. |
-| Spending insights | Computed locally from the mock transactions with transparent deterministic formulas | No backend operation is assumed. |
-| Settings | Theme and education data are browser-local; profile, currency and notification preferences are session-memory-only | DTO and service interface proposed; no settings API call is made. |
+Account export requires currentPassword.
+Account deletion requires currentPassword and confirmation
+with the exact value DELETE.
 
-With `VITE_API_BASE_URL` empty, the app intentionally uses illustrative mock data. When it is configured, unsupported finance/mentor operations fail clearly rather than returning mock success. The common HTTP client is restricted to that Express base URL and includes cookies; CSRF and session details still require backend agreement.
+## Financial Management Endpoints
 
-## Errors, loading and pagination
+All finance endpoints require authentication.
 
-- Use the shared HTTP client and `ApiError` for transport/status failures.
-- The agreed server contract should standardize error codes/messages and include a request identifier where available.
-- Keep loading, empty, and error states distinct. Do not convert an API failure into mock data or a success-shaped empty response.
-- Transaction search/filter controls are currently client-side. If the agreed backend API paginates, define page size limits, sort order, total count, and how filters are combined before switching those controls to server queries.
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | /api/finance/snapshot | Retrieve financial records |
+| POST | /api/finance/transactions | Create transaction |
+| PUT | /api/finance/transactions/:id | Update transaction |
+| DELETE | /api/finance/transactions/:id | Delete transaction |
+| POST | /api/finance/budgets | Create budget |
+| PUT | /api/finance/budgets/:id | Update budget |
+| DELETE | /api/finance/budgets/:id | Delete budget |
+| POST | /api/finance/goals | Create savings goal |
+| PUT | /api/finance/goals/:id | Update savings goal |
+| DELETE | /api/finance/goals/:id | Delete savings goal |
+| POST | /api/finance/goals/:id/contributions | Add contribution |
 
-## Local configuration
+The snapshot returns transactions, budgets and goals.
 
-Copy `.env.example` to a local environment file and set only the Express base URL after the backend is available. Local environment files are ignored by Git; `.env.example` contains no secrets.
+### Financial Data Format
+
+- Currency is currently INR.
+- Monetary API values are integer paise.
+- One rupee equals 100 paise.
+- Financial dates use YYYY-MM-DD format.
+- Record IDs use UUIDs.
+- Ownership is determined by the authenticated user.
+
+Transaction fields:
+
+- description
+- amountPaise
+- currency
+- type
+- category
+- date
+- note (optional)
+
+Budget fields:
+
+- category
+- limitPaise
+- currency
+
+Savings goal fields:
+
+- name
+- targetAmountPaise
+- savedAmountPaise
+- targetDate
+- currency
+
+Contribution fields:
+
+- amountPaise
+- currency
+- date
+
+## Risk Assessment Endpoints
+
+| Method | Endpoint | Authentication |
+|--------|----------|----------------|
+| GET | /api/risk/questionnaire | No |
+| POST | /api/risk/assess | Yes |
+| GET | /api/risk/profile | Yes |
+| GET | /api/risk/history | Yes |
+
+Questionnaire version 1 contains six questions:
+
+- lossReaction
+- volatilityComfort
+- uncertaintyComfort
+- investmentHorizon
+- emergencySavings
+- incomeStability
+
+Each answer is an integer from 0 to 3.
+
+The assessment request contains questionnaireVersion
+and answers.
+
+The server calculates the tolerance score, capacity score,
+overall risk score and risk category.
+
+## Portfolio Simulation Endpoints
+
+All portfolio endpoints require authentication.
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| POST | /api/portfolio/generate | Generate portfolio simulation |
+| GET | /api/portfolio/latest | Retrieve latest simulation |
+| GET | /api/portfolio/history | Retrieve simulation history |
+
+Generate uses the authenticated user's latest risk assessment.
+The client does not supply an arbitrary risk score.
+
+The generation request does not require a JSON body.
+
+Portfolio results contain educational asset allocations
+whose percentages total 100.
+
+The current engine is rule-based and does not provide
+validated investment recommendations.
+
+## Money Mentor
+
+POST /api/mentor/chat
+
+Authentication required.
+
+The request contains a messages array with role and content.
+Supported roles are user and assistant.
+
+The conversation must contain 1-10 messages.
+The final message must have the user role.
+User questions are limited to 500 characters.
+
+The response includes message, engineVersion and purpose.
+
+The current engine is mentor-rules-v1.
+
+## Account Preferences
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | /api/settings | Retrieve preferences |
+| PATCH | /api/settings | Update preferences |
+
+Authentication required.
+
+Settings include theme, INR currency and notification
+preferences. Notification delivery services are not
+currently implemented.
+
+## Education Progress
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | /api/education/progress | Retrieve learning progress |
+| PUT | /api/education/progress | Save learning progress |
+
+Authentication required.
+
+Progress contains:
+
+- completedLessonIds
+- completedAt
+- readingProgress
+- bookmarkedLessonIds
+- quizScores
+
+The update request wraps these fields in progress.
+
+## Common HTTP Status Codes
+
+| Code | Meaning |
+|------|---------|
+| 200 | Successful request |
+| 201 | Resource created |
+| 204 | Successful operation without response body |
+| 400 | Invalid input |
+| 401 | Authentication required or invalid session |
+| 403 | Operation forbidden |
+| 404 | Endpoint or record not found |
+| 409 | Conflict or prerequisite not satisfied |
+| 413 | Request body too large |
+| 415 | Unsupported content type |
+| 429 | Rate limit exceeded |
+| 500 | Internal server error |
+| 502 | Internal AI service unavailable |
+| 503 | Service temporarily unavailable |
+
+Error responses generally include an error message.
+
+## Security Rules
+
+- Do not expose passwords, tokens or database credentials.
+- Do not store financial API secrets in VITE variables.
+- Validate all requests on the server.
+- Scope private records to the authenticated user.
+- Require HTTPS for public deployment.
+- Do not cache private API responses.
+- Never use production financial records for automated tests.
+
+## Current Limitations
+
+- Finance snapshot pagination is not yet implemented.
+- Authentication sessions do not persist after page reload.
+- Login event history is not recorded.
+- Password recovery and email verification are pending.
+- Portfolio and Money Mentor engines are rule-based.
+
+See v2-project-audit.md for the planned improvements.
