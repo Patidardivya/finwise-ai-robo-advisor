@@ -471,8 +471,8 @@ function ChangePasswordSection() {
       return
     }
 
-    if (newPassword.length < 8 || newPassword.length > 15) {
-      setError('New password must contain 8 to 15 characters.')
+    if (Array.from(newPassword).length < 15 || newPassword.length > 128) {
+      setError('New password must contain 15 to 128 characters.')
       return
     }
 
@@ -583,7 +583,7 @@ function ChangePasswordSection() {
 
           <Field
             label="New password"
-            hint="Use 8 to 15 characters."
+            hint="Use 15 to 128 characters."
           >
             <Input
               type="password"

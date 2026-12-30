@@ -44,7 +44,7 @@ async function api(path, {
 }
 
 function randomPassword() {
-  return `Test-${randomBytes(5).toString("hex")}`;
+  return `Test-${randomBytes(12).toString("hex")}`;
 }
 
 async function deleteTestAccount(account) {
@@ -75,9 +75,8 @@ async function deleteTestAccount(account) {
   account.deleted = true;
 }
 
-async function createTestAccount(t) {
+async function createTestAccount(t, password = randomPassword()) {
   const email = `integration-${randomUUID()}@example.com`;
-  const password = randomPassword();
 
   const registered = await api("/auth/register", {
     method: "POST",
@@ -127,13 +126,84 @@ test("FinWise full-stack integration and account isolation", {
   // Authentication
 
   const a = await createTestAccount(t);
-  const b = await createTestAccount(t);
+  const b = await createTestAccount(t, randomBytes(64).toString("hex"));
 
   assert.notEqual(a.id, b.id);
 
   await api("/auth/me", { status: 401 });
 
   await api("/finance/snapshot", { status: 401 });
+
+  // Password policy regression tests
+
+  for (const length of [14, 129]) {
+    await api("/auth/register", {
+      method: "POST",
+      body: {
+        name: "Password Policy Test",
+        email: `integration-${randomUUID()}@example.com`,
+        password: "x".repeat(length)
+      },
+      status: 400
+    });
+  }
+
+  const previousPassword = a.password;
+  const previousToken = a.token;
+
+  await api("/auth/change-password", {
+    method: "POST",
+    token: a.token,
+    body: {
+      currentPassword: a.password,
+      newPassword: "x".repeat(14)
+    },
+    status: 400
+  });
+
+  const newPassword = `New-${randomBytes(5).toString("hex")}x`;
+
+  assert.equal(newPassword.length, 15);
+
+  await api("/auth/change-password", {
+    method: "POST",
+    token: a.token,
+    body: {
+      currentPassword: a.password,
+      newPassword
+    },
+    status: 204
+  });
+
+  a.password = newPassword;
+
+  const login = await api("/auth/login", {
+    method: "POST",
+    body: {
+      email: a.email,
+      password: newPassword
+    }
+  });
+
+  a.token = login.token;
+
+  assert.equal(login.user.id, a.id);
+
+  await api("/auth/me", {
+    token: previousToken,
+    status: 401
+  });
+
+  await api("/auth/login", {
+    method: "POST",
+    body: {
+      email: a.email,
+      password: previousPassword
+    },
+    status: 401
+  });
+
+  t.diagnostic("Password policy and session invalidation checks passed");
 
   t.diagnostic("Authentication checks passed");
 

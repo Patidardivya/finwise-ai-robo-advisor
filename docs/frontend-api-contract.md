@@ -53,7 +53,11 @@ All other authentication endpoints require a valid JWT.
 
 Registration accepts name, email and password.
 Login accepts email and password.
-The current registration password length is 8-15 characters.
+New passwords require at least 15 Unicode code points
+and a maximum of 128 UTF-16 code units.
+
+The policy applies to registration and password changes.
+Existing valid passwords remain accepted during login.
 
 Password change requires currentPassword and newPassword.
 A successful password change invalidates earlier sessions.

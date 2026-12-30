@@ -38,7 +38,7 @@ const loginSchema = z.object({
 
 const registerSchema = loginSchema.extend({
   name: z.string().trim().min(2).max(100),
-  password: z.string().min(8).max(15)
+  password: z.string().max(128).refine((password) => Array.from(password).length >= 15, { message: "Password must contain at least 15 characters" })
 });
 
 const publicUser = {
@@ -341,7 +341,7 @@ const passwordChangeLimiter = rateLimit({
 
 const passwordChangeSchema = z.object({
   currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(8).max(15)
+  newPassword: z.string().max(128).refine((password) => Array.from(password).length >= 15, { message: "Password must contain at least 15 characters" })
 }).strict().refine(
   (input) => input.currentPassword !== input.newPassword,
   {
