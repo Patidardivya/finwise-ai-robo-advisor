@@ -1,0 +1,153 @@
+name: FinWise AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-checks:
+    name: Build, Test and Security Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: finwise_ci
+          POSTGRES_PASSWORD: finwise-ci-test-only
+          POSTGRES_DB: finwise_ci
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U finwise_ci -d finwise_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://finwise_ci:finwise-ci-test-only@127.0.0.1:5432/finwise_ci?schema=public
+      SHADOW_DATABASE_URL: postgresql://finwise_ci:finwise-ci-test-only@127.0.0.1:5432/finwise_ci_shadow?schema=public
+      AI_SERVICE_URL: http://127.0.0.1:8000
+      VITE_API_BASE_URL: /api
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.13.0'
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.3'
+
+      - name: Verify package manager
+        run: corepack pnpm --version
+
+      - name: Install Node.js dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: python -m pip install -r ai-service/requirements.txt
+
+      - name: Prepare test environment
+        run: |
+          docker exec "${{ job.services.postgres.id }}" \
+            createdb -U finwise_ci finwise_ci_shadow
+
+          node -e "console.log('JWT_SECRET='+require('node:crypto').randomBytes(64).toString('hex'))" >> "$GITHUB_ENV"
+
+      - name: Generate Prisma client
+        run: corepack pnpm --filter @finwise/backend exec prisma generate
+
+      - name: Validate Prisma schema
+        run: corepack pnpm --filter @finwise/backend exec prisma validate
+
+      - name: Apply test database migrations
+        run: corepack pnpm --filter @finwise/backend exec prisma migrate deploy
+
+      - name: Backend typecheck
+        run: corepack pnpm --filter @finwise/backend typecheck
+
+      - name: Backend build
+        run: corepack pnpm --filter @finwise/backend build
+
+      - name: Frontend typecheck
+        run: corepack pnpm run typecheck
+
+      - name: Frontend production build
+        run: corepack pnpm run build
+
+      - name: Risk engine tests
+        run: corepack pnpm --filter @finwise/backend exec tsx --test tests/risk-engine.test.ts
+
+      - name: Frontend calculation tests
+        run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts
+
+      - name: Python engine tests
+        working-directory: ai-service
+        run: python -m unittest discover -s tests -v
+
+      - name: Node.js dependency audit
+        run: corepack pnpm audit
+
+      - name: Python dependency check
+        run: python -m pip check
+
+      - name: Python dependency audit
+        run: |
+          python -m venv "$RUNNER_TEMP/finwise-audit"
+
+          "$RUNNER_TEMP/finwise-audit/bin/python" \
+            -m pip install pip-audit==2.10.1
+
+          "$RUNNER_TEMP/finwise-audit/bin/python" \
+            -m pip_audit --no-deps --strict \
+            -r ai-service/requirements.txt
+
+      - name: API security and full-stack integration tests
+        env:
+          FINWISE_RUN_INTEGRATION: '1'
+        run: |
+          python -m uvicorn app.main:app \
+            --app-dir ai-service \
+            --host 127.0.0.1 \
+            --port 8000 \
+            > "$RUNNER_TEMP/finwise-ai.log" 2>&1 &
+
+          AI_PID=$!
+
+          node backend/dist/index.js \
+            > "$RUNNER_TEMP/finwise-backend.log" 2>&1 &
+
+          BACKEND_PID=$!
+
+          trap 'kill "$AI_PID" "$BACKEND_PID" 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null &&
+               curl -fsS http://127.0.0.1:4000/api/health > /dev/null; then
+              break
+            fi
+
+            sleep 2
+          done
+
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:4000/api/health/db
+          curl -fsS http://127.0.0.1:4000/api/health/ai
+
+          node --test backend/tests/security.integration.mjs
+          node --test backend/tests/api.integration.mjs
