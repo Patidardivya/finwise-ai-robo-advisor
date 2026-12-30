@@ -173,7 +173,7 @@ authRouter.post("/login", authLimiter, async (req, res) => {
       return;
     }
 
-    const token = jwt.sign({}, JWT_SECRET, {
+    const token = jwt.sign({ authVersion: user.authVersion }, JWT_SECRET, {
       algorithm: "HS256",
       subject: user.id,
       issuer: ISSUER,
@@ -213,6 +213,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   }
 
   let userId: string;
+  let tokenVersion: number;
 
   try {
     const decoded = jwt.verify(match[1]!, JWT_SECRET, {
@@ -229,6 +230,11 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     }
 
     userId = z.string().uuid().parse(decoded.sub);
+
+    tokenVersion = z.number()
+      .int()
+      .min(0)
+      .parse(decoded.authVersion);
   } catch {
     res.status(401).json({
       error: "Invalid or expired token"
@@ -239,17 +245,18 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true }
+      select: { id: true, authVersion: true }
     });
 
-    if (!user) {
+    if (!user || user.authVersion !== tokenVersion) {
       res.status(401).json({
-        error: "Authentication failed"
+        error: "Session expired. Please sign in again."
       });
       return;
     }
 
     res.locals.authUserId = user.id;
+    res.locals.authVersion = user.authVersion;
     next();
   } catch {
     res.status(503).json({
@@ -319,3 +326,314 @@ authRouter.patch("/me", requireAuth, async (req, res) => {
     });
   }
 });
+
+// Change account password
+
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many password change attempts"
+  }
+});
+
+const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(15)
+}).strict().refine(
+  (input) => input.currentPassword !== input.newPassword,
+  {
+    message: "New password must be different",
+    path: ["newPassword"]
+  }
+);
+
+authRouter.post("/change-password",
+  requireAuth,
+  passwordChangeLimiter,
+  async (req, res) => {
+    const result = passwordChangeSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Invalid password details"
+      });
+      return;
+    }
+
+    const { currentPassword, newPassword } = result.data;
+
+    try {
+      const user = await prisma.user.findUnique({
+        where: {
+          id: res.locals.authUserId
+        },
+        select: {
+          id: true,
+          passwordHash: true,
+          authVersion: true
+        }
+      });
+
+      if (!user || user.authVersion !== res.locals.authVersion) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      const valid = await verifyPassword(
+        currentPassword,
+        user.passwordHash
+      );
+
+      if (!valid) {
+        res.status(403).json({
+          error: "Current password is incorrect"
+        });
+        return;
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+
+      const updated = await prisma.user.updateMany({
+        where: {
+          id: user.id,
+          authVersion: user.authVersion,
+          passwordHash: user.passwordHash
+        },
+        data: {
+          passwordHash,
+          authVersion: {
+            increment: 1
+          }
+        }
+      });
+
+      if (updated.count !== 1) {
+        res.status(409).json({
+          error: "Account changed. Please sign in again."
+        });
+        return;
+      }
+
+      res.status(204).send();
+    } catch {
+      res.status(500).json({
+        error: "Unable to change password"
+      });
+    }
+  }
+);
+
+// Account export and deletion
+
+const accountActionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many account requests"
+  }
+});
+
+const accountPasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128)
+}).strict();
+
+const deleteAccountSchema = accountPasswordSchema.extend({
+  confirmation: z.literal("DELETE")
+}).strict();
+
+// Export account data
+
+authRouter.post("/export",
+  requireAuth,
+  accountActionLimiter,
+  async (req, res) => {
+    const result = accountPasswordSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Current password is required"
+      });
+      return;
+    }
+
+    try {
+      const userId = res.locals.authUserId;
+      const authVersion = res.locals.authVersion;
+
+      const user = await prisma.user.findUnique({
+        where: {
+          id: userId,
+          authVersion
+        },
+        select: {
+          passwordHash: true
+        }
+      });
+
+      if (!user) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      const valid = await verifyPassword(
+        result.data.currentPassword,
+        user.passwordHash
+      );
+
+      if (!valid) {
+        res.status(403).json({
+          error: "Current password is incorrect"
+        });
+        return;
+      }
+
+      const account = await prisma.user.findUnique({
+        where: {
+          id: userId,
+          authVersion
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          createdAt: true,
+          updatedAt: true,
+
+          preferences: true,
+          educationProgress: true,
+
+          financeTransactions: true,
+          financeBudgets: true,
+
+          financeGoals: {
+            include: {
+              contributions: true
+            }
+          },
+
+          riskAssessments: {
+            include: {
+              portfolioSimulations: true
+            }
+          }
+        }
+      });
+
+      if (!account) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      const exportData = {
+        application: "FinWise AI",
+        exportVersion: 1,
+        exportedAt: new Date().toISOString(),
+        account
+      };
+
+      const json = JSON.stringify(
+        exportData,
+        (_key, value) =>
+          typeof value === "bigint"
+            ? value.toString()
+            : value,
+        2
+      );
+
+      res.attachment("finwise-account-export.json");
+      res.type("application/json");
+      res.send(json);
+
+    } catch {
+      res.status(500).json({
+        error: "Unable to export account data"
+      });
+    }
+  }
+);
+
+// Permanently delete account
+
+authRouter.post("/delete-account",
+  requireAuth,
+  accountActionLimiter,
+  async (req, res) => {
+    const result = deleteAccountSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Password and DELETE confirmation are required"
+      });
+      return;
+    }
+
+    try {
+      const userId = res.locals.authUserId;
+      const authVersion = res.locals.authVersion;
+
+      const user = await prisma.user.findUnique({
+        where: {
+          id: userId,
+          authVersion
+        },
+        select: {
+          id: true,
+          passwordHash: true,
+          authVersion: true
+        }
+      });
+
+      if (!user) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      const valid = await verifyPassword(
+        result.data.currentPassword,
+        user.passwordHash
+      );
+
+      if (!valid) {
+        res.status(403).json({
+          error: "Current password is incorrect"
+        });
+        return;
+      }
+
+      const deleted = await prisma.user.deleteMany({
+        where: {
+          id: user.id,
+          authVersion: user.authVersion,
+          passwordHash: user.passwordHash
+        }
+      });
+
+      if (deleted.count !== 1) {
+        res.status(409).json({
+          error: "Account changed. Please sign in again."
+        });
+        return;
+      }
+
+      res.status(204).send();
+
+    } catch {
+      res.status(500).json({
+        error: "Unable to delete account"
+      });
+    }
+  }
+);

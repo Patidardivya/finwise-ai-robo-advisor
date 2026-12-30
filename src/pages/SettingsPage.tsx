@@ -1,5 +1,5 @@
 import { useAuth } from '@/hooks/AuthProvider'
-import { USE_MOCK_API } from '@/services/apiClient'
+import { USE_MOCK_API, request, requestNoContent, getAccessToken } from '@/services/apiClient'
 import { useState, type FormEvent } from 'react'
 import { Download, KeyRound, Lock, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
 import type { NotificationPreferences } from '@/types/app'
@@ -9,7 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/common/Card'
 import { Button } from '@/components/common/Button'
 import { Field, Input, Select } from '@/components/common/FormField'
 import { Segmented, Switch } from '@/components/common/Controls'
-import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+
 import { useToast } from '@/components/common/Toast'
 import { UserAvatar } from '@/components/layout/UserAvatar'
 import { CURRENCY_OPTIONS, isCurrencyCode } from '@/utils/format'
@@ -27,8 +27,8 @@ export default function SettingsPage() {
     <div className="flex flex-col gap-6 animate-rise">
       <PageHeader title="Settings" description="Manage your profile, preferences and account." />
       <PrototypeNotice>
-        In live mode, your profile and financial records are saved to your account. Theme and learning progress are browser-local.
-        Notification preferences are not yet synchronized with the backend.
+        In live mode, your profile and financial records are saved to your account. Learning progress is synchronized with your account.
+        Theme and notification preferences are saved to your account in live mode. Notification delivery is not implemented yet.
       </PrototypeNotice>
       <div className="grid gap-6 xl:grid-cols-2">
         <ProfileSection />
@@ -175,67 +175,457 @@ function NotificationsSection() {
 
 function AccountSection() {
   const { notify } = useToast()
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const unavailable = () => notify('Not available in this prototype', 'info')
-  const rows = [
-    { icon: KeyRound, title: 'Change password', description: 'Password change is not implemented yet.', action: 'Change' },
-    { icon: Download, title: 'Export data', description: 'Data export is not implemented in this prototype.', action: 'Export' },
-  ]
+  const { signOut } = useAuth()
+
+  const [mode, setMode] = useState<'export' | 'delete' | null>(null)
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function resetForm() {
+    setPassword('')
+    setConfirmation('')
+    setError(null)
+    setMode(null)
+  }
+
+  function selectAction(action: 'export' | 'delete') {
+    setPassword('')
+    setConfirmation('')
+    setError(null)
+    setMode(action)
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+
+    if (!mode || pending || USE_MOCK_API) return
+
+    setError(null)
+
+    if (!password) {
+      setError('Enter your current password.')
+      return
+    }
+
+    if (mode === 'delete' && confirmation !== 'DELETE') {
+      setError('Type DELETE to confirm account deletion.')
+      return
+    }
+
+    const token = getAccessToken()
+
+    if (!token) {
+      setError('Please sign in again.')
+      return
+    }
+
+    setPending(true)
+
+    try {
+      if (mode === 'export') {
+        const data = await request<Record<string, unknown>>(
+          'auth/export',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              currentPassword: password,
+            }),
+          },
+        )
+
+        if (getAccessToken() !== token) return
+
+        const blob = new Blob(
+          [JSON.stringify(data, null, 2)],
+          { type: 'application/json' },
+        )
+
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+
+        link.href = url
+        link.download = 'finwise-account-export.json'
+
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url)
+        }, 1000)
+
+        resetForm()
+        notify('Account data export downloaded')
+      } else {
+        await requestNoContent('auth/delete-account', {
+          method: 'POST',
+          body: JSON.stringify({
+            currentPassword: password,
+            confirmation,
+          }),
+        })
+
+        resetForm()
+
+        if (getAccessToken() === token) {
+          notify('Your account has been deleted.')
+          await signOut()
+        }
+      }
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'Account operation failed.',
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader title="Account" />
+
       <CardBody className="flex flex-col pt-0">
-        {rows.map(({ icon: Icon, title, description, action }) => (
-          <div key={title} className="flex items-center gap-4 border-b border-border py-4 first:pt-0">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted" aria-hidden="true">
-              <Icon className="size-4" />
+        <ChangePasswordSection />
+
+        <div className="flex items-center gap-4 border-b border-border py-4">
+          <span
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"
+            aria-hidden="true"
+          >
+            <Download className="size-4" />
+          </span>
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-semibold">Export data</span>
+            <span className="text-xs text-muted-foreground">
+              Download a copy of your account and financial records.
             </span>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-semibold">{title}</span>
-              <span className="text-xs text-muted-foreground">{description}</span>
-            </div>
-            <Button variant="secondary" size="sm" onClick={unavailable}>
-              {action}
-            </Button>
           </div>
-        ))}
-        <div className="flex items-center gap-4 pt-4">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-destructive-soft text-destructive" aria-hidden="true">
+
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={pending || USE_MOCK_API}
+            onClick={() => selectAction('export')}
+          >
+            Export
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-4 py-4">
+          <span
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-destructive-soft text-destructive"
+            aria-hidden="true"
+          >
             <Trash2 className="size-4" />
           </span>
+
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="text-sm font-semibold">Delete account</span>
-            <span className="text-xs text-muted-foreground">Account deletion is not implemented in this prototype.</span>
+            <span className="text-xs text-muted-foreground">
+              Permanently remove your account and associated records.
+            </span>
           </div>
-          <Button variant="danger" size="sm" onClick={() => setConfirmDelete(true)}>
+
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={pending || USE_MOCK_API}
+            onClick={() => selectAction('delete')}
+          >
             Delete
           </Button>
         </div>
+
+        {mode && (
+          <form
+            noValidate
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4 rounded-xl border border-border p-4"
+          >
+            <h3 className="font-semibold">
+              {mode === 'export'
+                ? 'Export account data'
+                : 'Permanently delete account'}
+            </h3>
+
+            {mode === 'export' ? (
+              <p className="text-sm text-muted-foreground">
+                Your export contains private financial information.
+                Keep the downloaded file somewhere secure.
+              </p>
+            ) : (
+              <p className="rounded-lg bg-destructive-soft p-3 text-sm text-destructive">
+                This permanently removes your account, transactions,
+                budgets, savings goals, assessments, portfolios and
+                learning progress. This action cannot be undone.
+                Export your data first if you want to keep a copy.
+              </p>
+            )}
+
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+
+            <Field label="Current password">
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                disabled={pending}
+                required
+              />
+            </Field>
+
+            {mode === 'delete' && (
+              <Field label="Type DELETE to confirm">
+                <Input
+                  value={confirmation}
+                  onChange={(e) => setConfirmation(e.target.value)}
+                  autoComplete="off"
+                  disabled={pending}
+                  required
+                />
+              </Field>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={resetForm}
+                disabled={pending}
+              >
+                Cancel
+              </Button>
+
+              <Button
+                type="submit"
+                variant={mode === 'delete' ? 'danger' : 'primary'}
+                loading={pending}
+                disabled={mode === 'delete' && confirmation !== 'DELETE'}
+              >
+                {mode === 'export'
+                  ? 'Download export'
+                  : 'Permanently delete account'}
+              </Button>
+            </div>
+          </form>
+        )}
       </CardBody>
-      <ConfirmDialog
-        open={confirmDelete}
-        title="Delete your account?"
-        description="In a real app this would permanently remove your account. In this prototype, nothing will be deleted."
-        confirmLabel="I understand"
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={() => {
-          setConfirmDelete(false)
-          unavailable()
-        }}
-      />
     </Card>
   )
 }
-
 function PrivacySection() {
   return (
     <Card>
       <CardHeader title="Privacy & data" icon={<Lock />} />
       <CardBody className="flex flex-col gap-3 pt-0 text-sm leading-relaxed text-muted-foreground">
-        <p>In live mode, financial records and profile details are stored in PostgreSQL. Theme and learning progress remain browser-local.</p>
-        <p>There are no bank connections. Do not enter sensitive financial information in this prototype: use synthetic test data during development. Passwords are stored as hashes by the backend. The mentor uses pre-written answers in mock mode and remains unavailable until the Express integration contract is connected.</p>
+        <p>In live mode, financial records and profile details are stored in PostgreSQL. Theme and notification preferences are account-synchronized. Learning progress is saved to your account.</p>
+        <p>There are no bank connections. Do not enter sensitive financial information in this prototype: use synthetic test data during development. Passwords are stored as hashes by the backend. The Money Mentor uses rule-based educational responses.</p>
         <p>The mentor provides general education only and isn’t a substitute for a qualified financial professional.</p>
       </CardBody>
     </Card>
+  )
+}
+
+function ChangePasswordSection() {
+  const { signOut } = useAuth()
+  const { notify } = useToast()
+
+  const [open, setOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function resetForm() {
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setError(null)
+  }
+
+  function closeForm() {
+    resetForm()
+    setOpen(false)
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+
+    if (pending || USE_MOCK_API) return
+
+    setError(null)
+
+    if (!currentPassword) {
+      setError('Enter your current password.')
+      return
+    }
+
+    if (newPassword.length < 8 || newPassword.length > 15) {
+      setError('New password must contain 8 to 15 characters.')
+      return
+    }
+
+    if (newPassword === currentPassword) {
+      setError('Choose a different password.')
+      return
+    }
+
+    if (newPassword !== confirmPassword) {
+      setError('New passwords do not match.')
+      return
+    }
+
+    const token = getAccessToken()
+
+    if (!token) {
+      setError('Please sign in again.')
+      return
+    }
+
+    setPending(true)
+
+    try {
+      await requestNoContent('auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      })
+
+      closeForm()
+
+      if (getAccessToken() === token) {
+        notify('Password changed. Please sign in again.')
+        await signOut()
+      }
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'Unable to change password.',
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="border-b border-border pb-4">
+      <div className="flex items-center gap-4">
+        <span
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"
+          aria-hidden="true"
+        >
+          <KeyRound className="size-4" />
+        </span>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold">
+            Change password
+          </span>
+
+          <span className="text-xs text-muted-foreground">
+            Update your password and sign out existing sessions.
+          </span>
+        </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={pending || USE_MOCK_API}
+          aria-expanded={open}
+          onClick={() => {
+            if (open) closeForm()
+            else setOpen(true)
+          }}
+        >
+          {open ? 'Cancel' : 'Change'}
+        </Button>
+      </div>
+
+      {open && (
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          className="mt-4 flex flex-col gap-4 rounded-xl border border-border p-4"
+        >
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-destructive-soft p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )}
+
+          <Field label="Current password">
+            <Input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+              disabled={pending}
+              required
+            />
+          </Field>
+
+          <Field
+            label="New password"
+            hint="Use 8 to 15 characters."
+          >
+            <Input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+              disabled={pending}
+              required
+            />
+          </Field>
+
+          <Field label="Confirm new password">
+            <Input
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              disabled={pending}
+              required
+            />
+          </Field>
+
+          <p className="text-xs text-muted-foreground">
+            Changing your password will require you to sign in again
+            on all devices.
+          </p>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={closeForm}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+
+            <Button type="submit" loading={pending}>
+              Update password
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   )
 }

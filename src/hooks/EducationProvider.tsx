@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { getAccessToken, USE_MOCK_API } from '@/services/apiClient'
+import { educationService } from '@/services/educationService'
+import { useAuth } from '@/hooks/AuthProvider'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LearningProgress } from '@/types/education'
 
 const STORAGE_KEY = 'finwise-education-progress-v1'
@@ -17,6 +20,8 @@ interface StoredProgress {
 }
 
 interface EducationContextValue extends LearningProgress {
+  ready: boolean
+  retrySync: () => void
   storageError: string | null
   completeLesson: (lessonId: string) => void
   setReadingProgress: (lessonId: string, percent: number) => void
@@ -75,20 +80,153 @@ function loadStoredProgress(): StoredProgress {
 }
 
 export function EducationProvider({ children }: { children: ReactNode }) {
-  const [stored] = useState(loadStoredProgress)
+  const { user, status } = useAuth()
+  const userId = status === 'authenticated' ? user?.id ?? null : null
+
+  return (
+    <EducationSessionProvider
+      key={USE_MOCK_API ? 'demo' : userId ?? 'anonymous'}
+      userId={userId}
+    >
+      {children}
+    </EducationSessionProvider>
+  )
+}
+
+function EducationSessionProvider({
+  children,
+  userId,
+}: {
+  children: ReactNode
+  userId: string | null
+}) {
+  const [stored] = useState<StoredProgress>(() =>
+    USE_MOCK_API
+      ? loadStoredProgress()
+      : { progress: EMPTY_PROGRESS, error: null },
+  )
+
   const [progress, setProgress] = useState(stored.progress)
   const [storageError, setStorageError] = useState<string | null>(stored.error)
   const [shouldPersist, setShouldPersist] = useState(false)
+  const [ready, setReady] = useState(USE_MOCK_API)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [saveAttempt, setSaveAttempt] = useState(0)
+  const [sessionToken] = useState(getAccessToken)
+
+  const active = useRef(false)
+  const lastQueued = useRef<LearningProgress | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
-    if (!shouldPersist) return
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
-      setStorageError(null)
-    } catch {
-      setStorageError('Browser storage is unavailable. Learning progress may not persist after you close this page.')
+    active.current = true
+
+    return () => {
+      active.current = false
     }
-  }, [progress, shouldPersist])
+  }, [])
+
+  // Retrieve account progress.
+
+  useEffect(() => {
+    if (USE_MOCK_API || !userId || ready) return
+
+    let cancelled = false
+
+    const isCurrent = () =>
+      !cancelled &&
+      active.current &&
+      getAccessToken() === sessionToken
+
+    setStorageError(null)
+
+    void educationService.getProgress()
+      .then((saved) => {
+        if (!isCurrent()) return
+
+        if (!isLearningProgress(saved)) {
+          throw new Error('Invalid learning progress.')
+        }
+
+        lastQueued.current = saved
+        setProgress(saved)
+        setReady(true)
+      })
+      .catch(() => {
+        if (!isCurrent()) return
+
+        setStorageError(
+          'Unable to load account learning progress. Please try again.',
+        )
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId, ready, sessionToken, loadAttempt])
+
+  // Persist changes.
+
+  useEffect(() => {
+    if (!shouldPersist || !ready) return
+
+    if (USE_MOCK_API) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(progress),
+        )
+
+        setStorageError(null)
+      } catch {
+        setStorageError(
+          'Browser storage is unavailable. Learning progress may not persist.',
+        )
+      }
+
+      return
+    }
+
+    if (!userId || !sessionToken) return
+    if (lastQueued.current === progress) return
+
+    const snapshot = progress
+
+    lastQueued.current = snapshot
+
+    const isCurrent = () =>
+      active.current &&
+      getAccessToken() === sessionToken
+
+    saveQueue.current = saveQueue.current.then(async () => {
+      if (!isCurrent() || lastQueued.current !== snapshot) return
+
+      try {
+        await educationService.saveProgress(snapshot)
+
+        if (isCurrent() && lastQueued.current === snapshot) {
+          setStorageError(null)
+        }
+      } catch {
+        if (isCurrent() && lastQueued.current === snapshot) {
+          setStorageError(
+            'Unable to save learning progress. Please retry before signing out.',
+          )
+        }
+      }
+    })
+  }, [progress, shouldPersist, ready, userId, sessionToken, saveAttempt])
+
+  const retrySync = useCallback(() => {
+    if (!ready) {
+      setLoadAttempt((attempt) => attempt + 1)
+      return
+    }
+
+    lastQueued.current = null
+    setShouldPersist(true)
+    setSaveAttempt((attempt) => attempt + 1)
+  }, [ready])
 
   const completeLesson = useCallback((lessonId: string) => {
     setProgress((current) => {
@@ -137,8 +275,8 @@ export function EducationProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<EducationContextValue>(
-    () => ({ ...progress, storageError, completeLesson, setReadingProgress, toggleBookmark, saveQuizScore }),
-    [progress, storageError, completeLesson, setReadingProgress, toggleBookmark, saveQuizScore],
+    () => ({ ...progress, storageError, ready, retrySync, completeLesson, setReadingProgress, toggleBookmark, saveQuizScore }),
+    [progress, storageError, ready, retrySync, completeLesson, setReadingProgress, toggleBookmark, saveQuizScore],
   )
 
   return <EducationContext.Provider value={value}>{children}</EducationContext.Provider>

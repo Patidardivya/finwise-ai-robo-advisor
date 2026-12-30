@@ -1,9 +1,10 @@
+import { USE_MOCK_API } from '@/services/apiClient'
 import { Link, useParams } from 'react-router'
 import { BookOpen } from 'lucide-react'
 import { getEducationLesson } from '@/data/financialEducation'
 import { useEducation } from '@/hooks/EducationProvider'
 import { Card } from '@/components/common/Card'
-import { EmptyState } from '@/components/common/States'
+import { EmptyState, ErrorState, PageSkeleton } from '@/components/common/States'
 import { EducationDashboard } from '@/components/education/EducationDashboard'
 import { LessonDetail } from '@/components/education/LessonDetail'
 import { PrototypeNotice } from '@/components/common/PageHeader'
@@ -13,8 +14,22 @@ const DISCLAIMER =
 
 export default function EducationPage() {
   const { lessonId } = useParams()
-  const { storageError } = useEducation()
+  const { storageError, ready, retrySync } = useEducation()
   const lesson = lessonId ? getEducationLesson(lessonId) : undefined
+
+  if (!ready) {
+    return storageError ? (
+      <Card>
+        <ErrorState
+          title="Unable to load learning progress"
+          description={storageError}
+          onRetry={retrySync}
+        />
+      </Card>
+    ) : (
+      <PageSkeleton label="Loading learning progress" />
+    )
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,7 +39,9 @@ export default function EducationPage() {
         </p>
       )}
       <PrototypeNotice>
-        Learning progress, reading position, quiz scores and bookmarks are stored in this browser only. They are not synchronized to an account or backend.
+        {USE_MOCK_API
+          ? 'Demo learning progress is stored in this browser.'
+          : 'Your learning progress, reading position, quiz scores and bookmarks are saved to your FinWise AI account.'}
       </PrototypeNotice>
       {lessonId ? (
         lesson ? (
