@@ -42,8 +42,8 @@ export default function LoginPage() {
     else if (mode === 'register' && name.trim().length > 60) nextErrors.name = 'Keep your name under 60 characters.'
     if (!isValidEmail(email)) nextErrors.email = 'Enter a valid email address.'
     if (!password) nextErrors.password = 'Enter your password.'
-    else if (mode === 'register' && password.length < 8) nextErrors.password = 'Password must contain 8-15 characters.'
-    else if (mode === 'register' && password.length > 15) nextErrors.password = 'Password must contain 8-15 characters.'
+    else if (mode === 'register' && Array.from(password).length < 15) nextErrors.password = 'Password must contain 15-128 characters.'
+    else if (mode === 'register' && password.length > 128) nextErrors.password = 'Password must contain 15-128 characters.'
     else if (password.length > 128) nextErrors.password = 'Password must be 128 characters or fewer.'
     if (mode === 'register' && password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.'
 
