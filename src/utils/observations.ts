@@ -1,13 +1,16 @@
-/**
- * Rule-based observations. These are simple, transparent calculations over the
- * data on screen — not AI findings and not predictions. Each one records the
- * method used so the UI can explain it.
- */
-import { getCategory } from '@/data/categories'
-import type { Budget, Observation, Transaction } from '@/types/finance'
-import { budgetStatus, categoryTotals, monthlySeries, previousMonthKey, summarizeMonth, weekdayPattern } from './finance'
+import { getCategory } from '../data/categories'
+import type { Budget, Observation, Transaction } from '../types/finance'
+import {
+  budgetStatus,
+  categoryTotals,
+  monthKey,
+} from './finance'
+import {
+  compareMonthlyCategories,
+  summarizeRecordedPeriod,
+  recordedWeekdayPattern,
+} from './analytics'
 import { formatPercent } from './format'
-import { divideMoney, subtractMoney, sumMoney } from './money'
 
 type Money = (n: number) => string
 
@@ -18,81 +21,152 @@ export function buildObservations(
   money: Money,
 ): Observation[] {
   const observations: Observation[] = []
-  const current = categoryTotals(transactions, month)
-  const prevMonth = previousMonthKey(month)
-  const previous = new Map(categoryTotals(transactions, prevMonth).map((c) => [c.category, c.amount]))
 
-  const top = current.find((c) => c.category !== 'housing') ?? current[0]
-  if (top) {
-    observations.push({
-      id: 'top-category',
-      title: `${getCategory(top.category).label} is your largest flexible category`,
-      detail: `${money(top.amount)} this month, or ${formatPercent(top.share)} of all spending. Knowing your biggest categories is a good starting point for any plan.`,
-      method: 'Sum of expenses per category this month, excluding housing, divided by total expenses.',
-      tone: 'neutral',
-    })
-  }
+  const selected = transactions.filter(
+    (t) => monthKey(t.date) === month,
+  )
 
-  const changes = current
-    .map((c) => ({ ...c, before: previous.get(c.category) ?? 0 }))
-    .filter((c) => c.before > 0)
-    .map((c) => ({ ...c, delta: subtractMoney(c.amount, c.before) }))
-    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
-  const biggest = changes[0]
-  if (biggest && Math.abs(biggest.delta) >= 20) {
-    const up = biggest.delta > 0
-    observations.push({
-      id: 'biggest-change',
-      title: `${getCategory(biggest.category).label} ${up ? 'rose' : 'fell'} by ${money(Math.abs(biggest.delta))}`,
-      detail: `Compared with last month (${money(biggest.before)} → ${money(biggest.amount)}). Seasonal events and one-off purchases often explain changes like this.`,
-      method: 'This month’s category total minus last month’s; the largest absolute change is shown.',
-      tone: 'neutral',
-    })
-  }
+  if (selected.length === 0) return observations
 
-  const summary = summarizeMonth(transactions, month)
-  const series = monthlySeries(transactions)
-  const rates = series.map((s) => s.savingsRate).filter((r): r is number => r !== null)
-  if (summary.savingsRate !== null && rates.length > 1) {
-    const avg = rates.reduce((a, b) => a + b, 0) / rates.length
-    const higher = summary.savingsRate >= avg
+  const summary = summarizeRecordedPeriod(selected)
+
+  const comparison = compareMonthlyCategories(
+    transactions,
+    month,
+  )
+
+  const earlier = summarizeRecordedPeriod(
+    transactions.filter((t) => monthKey(t.date) < month),
+  )
+
+  // Cash-flow and savings observations
+
+  if (summary.savingsRate === null) {
     observations.push({
       id: 'savings-rate',
-      title: `You kept ${formatPercent(summary.savingsRate)} of your income this month`,
-      detail: `Your ${series.length}-month average is ${formatPercent(avg)}. This month is ${higher ? 'at or above' : 'below'} that average.`,
-      method: '(Income − expenses) ÷ income for each month, then a simple average.',
-      tone: higher ? 'positive' : 'neutral',
+      title: 'No income recorded for this month',
+      detail: `Recorded expenses total ${money(summary.expenses)}. A savings rate requires recorded income.`,
+      method: 'Recorded income must be greater than zero.',
+      tone: 'neutral',
+    })
+  } else {
+    const history = earlier.savingsRate === null
+      ? ''
+      : ` Earlier recorded periods had a combined savings rate of ${formatPercent(earlier.savingsRate, 1)}.`
+
+    observations.push({
+      id: 'savings-rate',
+      title: summary.net < 0
+        ? 'Recorded expenses exceed recorded income'
+        : `Recorded savings rate: ${formatPercent(summary.savingsRate, 1)}`,
+      detail: `Income: ${money(summary.income)}. Expenses: ${money(summary.expenses)}. Net: ${money(summary.net)}.${history}`,
+      method: 'Recorded net cash flow divided by recorded income. Historical comparison uses combined totals from earlier months only.',
+      tone: summary.net < 0
+        ? 'attention'
+        : summary.net > 0
+          ? 'positive'
+          : 'neutral',
     })
   }
+
+  // Budget warnings
 
   const near = budgets
     .map((b) => budgetStatus(b, transactions, month))
-    .filter((s) => s.ratio >= 0.85)
+    .filter((b) => b.ratio >= 0.85)
     .sort((a, b) => b.ratio - a.ratio)
+
   if (near.length > 0) {
-    const names = near.slice(0, 2).map((s) => getCategory(s.budget.category).label)
+    const names = near.slice(0, 2).map(
+      (b) => getCategory(b.budget.category).label,
+    )
+
     observations.push({
       id: 'budgets-near',
-      title: `${near.length} budget${near.length > 1 ? 's are' : ' is'} close to or past the limit you set`,
-      detail: `${names.join(' and ')}${near.length > 2 ? ' and others' : ''}. You can adjust a limit at any time if it no longer reflects your plan.`,
-      method: 'Spent this month ÷ monthly limit; shown when 85% or more.',
+      title: `${near.length} budget${near.length > 1 ? 's are' : ' is'} near or above the recorded limit`,
+      detail: `${names.join(' and ')}${near.length > 2 ? ' and others' : ''}. Review your recorded expenses against your budget limits.`,
+      method: 'Recorded category expenses divided by the monthly budget limit. Shown at 85% or more.',
       tone: 'attention',
     })
   }
 
-  const pattern = weekdayPattern(transactions, [month, prevMonth])
-  const weekend = divideMoney(sumMoney(pattern.filter((p) => p.isWeekend).map((p) => p.average)), 2)
-  const weekday = divideMoney(sumMoney(pattern.filter((p) => !p.isWeekend).map((p) => p.average)), 5)
-  if (weekday > 0) {
+  // Largest monthly category change
+
+  const changes = comparison.rows
+    .flatMap((c) =>
+      c.difference === null ||
+      c.now === null ||
+      c.before === null
+        ? []
+        : [{
+            ...c,
+            now: c.now,
+            before: c.before,
+            difference: c.difference,
+          }],
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(b.difference) - Math.abs(a.difference),
+    )
+
+  const biggest = changes[0]
+
+  if (biggest && Math.abs(biggest.difference) >= 20) {
+    observations.push({
+      id: 'biggest-change',
+      title: `${getCategory(biggest.category).label} spending ${biggest.difference > 0 ? 'increased' : 'decreased'} by ${money(Math.abs(biggest.difference))}`,
+      detail: `Recorded spending changed from ${money(biggest.before)} to ${money(biggest.now)} compared with the previous month.`,
+      method: 'Largest absolute difference in recorded category spending between consecutive months. Displayed for changes of at least 20 rupees.',
+      tone: 'neutral',
+    })
+  }
+
+  // Largest recorded expense category
+
+  const top = categoryTotals(transactions, month)[0]
+
+  if (top) {
+    observations.push({
+      id: 'top-category',
+      title: `${getCategory(top.category).label} is your largest recorded expense category`,
+      detail: `${money(top.amount)}, representing ${formatPercent(top.share, 1)} of recorded monthly expenses.`,
+      method: 'Largest category total divided by total recorded expenses for the selected month.',
+      tone: 'neutral',
+    })
+  }
+
+  // Average spending on recorded expense days
+
+  const observedMonths = comparison.hasPreviousRecords
+    ? [month, comparison.previousMonth]
+    : [month]
+
+  const pattern = recordedWeekdayPattern(
+    transactions,
+    observedMonths,
+  )
+
+  const weekday = pattern.weekday.average
+  const weekend = pattern.weekend.average
+
+  if (
+    weekday !== null &&
+    weekend !== null &&
+    weekday > 0 &&
+    weekend > 0
+  ) {
     const ratio = weekend / weekday
+
     observations.push({
       id: 'weekend',
-      title:
-        ratio > 1.1
-          ? 'An average weekend day costs more than a weekday'
-          : 'Your spending is fairly even across the week',
-      detail: `Average flexible spending is ${money(weekend)} per weekend day and ${money(weekday)} per weekday over the last two months.`,
-      method: 'Non-housing expenses grouped by weekday, averaged over the number of weeks.',
+      title: ratio > 1.1
+        ? 'Recorded expense-day spending is higher on weekends'
+        : ratio < 0.9
+          ? 'Recorded expense-day spending is higher on weekdays'
+          : 'Recorded weekday and weekend expense-day spending is similar',
+      detail: `Average non-housing spending: ${money(weekend)} across ${pattern.weekend.recordedDays} recorded weekend expense days, and ${money(weekday)} across ${pattern.weekday.recordedDays} recorded weekday expense days.`,
+      method: 'Total recorded non-housing expenses divided by distinct dates with those expenses. Dates without records are excluded.',
       tone: 'neutral',
     })
   }
