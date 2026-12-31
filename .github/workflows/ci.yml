@@ -94,7 +94,7 @@ jobs:
         run: corepack pnpm --filter @finwise/backend exec tsx --test tests/risk-engine.test.ts
 
       - name: Frontend calculation tests
-        run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts
+        run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts ../tests/transaction-csv.test.ts
 
       - name: Python engine tests
         working-directory: ai-service

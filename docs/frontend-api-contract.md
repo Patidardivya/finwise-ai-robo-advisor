@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented and deployed in FinWise AI 1.0.
+Implemented in the current repository. Production availability depends on the deployed release.
 
 This document describes the current Express API,
 not proposed or unimplemented endpoints.
@@ -70,6 +70,7 @@ All finance endpoints require authentication.
 |--------|----------|---------|
 | GET | /api/finance/snapshot | Retrieve financial records |
 | POST | /api/finance/transactions | Create transaction |
+| POST | /api/finance/transactions/import | Atomically import transactions |
 | PUT | /api/finance/transactions/:id | Update transaction |
 | DELETE | /api/finance/transactions/:id | Delete transaction |
 | POST | /api/finance/budgets | Create budget |
@@ -120,6 +121,67 @@ Contribution fields:
 - amountPaise
 - currency
 - date
+
+### Bulk Transaction Import
+
+POST /api/finance/transactions/import
+
+Authentication required.
+
+The request contains:
+
+- requestId: UUID identifying the import attempt.
+- transactions: Array of 1-100 transaction objects.
+
+Transaction objects use the existing transaction fields,
+including integer paise amounts and INR currency.
+
+The JSON request body must not exceed 16 KiB.
+
+The server validates all records before inserting them.
+The import receipt and transaction records are created
+in a single database transaction.
+
+Successful response:
+
+- requestId
+- importedCount
+- replayed
+
+HTTP responses:
+
+| Status | Meaning |
+|--------|---------|
+| 201 | New import completed |
+| 200 | Previously completed request confirmed |
+| 400 | Invalid request or transaction |
+| 401 | Authentication required |
+| 409 | Request ID reused with different data |
+| 413 | Request body too large |
+| 500 | Import result could not be confirmed |
+
+Retry an unconfirmed request using the same request ID
+and transaction payload.
+
+Request identities are scoped to the authenticated account.
+A previously completed request does not recreate deleted
+transactions when retried.
+
+Import receipts are retained with the account and are
+removed when the account is deleted.
+
+The browser previews UTF-8 CSV files with up to 100 rows
+and a maximum file size of 128 KiB. The serialized JSON
+request must also respect the separate 16 KiB API limit.
+
+Potential duplicates are identified using date, amount,
+type, category and normalized description. These warnings
+are advisory and do not automatically discard transactions.
+
+The current retry request is retained in memory while
+the import dialog remains open. Users must review existing
+records before starting a new import after an unconfirmed
+request is discarded.
 
 ## Risk Assessment Endpoints
 

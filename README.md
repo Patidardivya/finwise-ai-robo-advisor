@@ -12,6 +12,7 @@ https://finwise-ai-robo-advisor.onrender.com
 - User registration and JWT authentication
 - Financial dashboard and spending analytics
 - Income and expense management
+- CSV transaction import with validation, duplicate warnings and atomic saving
 - Category-based budgets
 - Savings goals and contributions
 - Investor risk assessment
@@ -166,7 +167,7 @@ FastAPI runs internally in the deployment container.
 
 - Portfolio simulations use deterministic allocation rules.
 - Money Mentor uses a rule-based educational engine.
-- Financial transactions are entered manually.
+- Transactions support manual entry and the FinWise CSV format. Direct bank synchronization is not implemented.
 - Live market data and trained ML models are not
   currently integrated.
 - Free hosting may experience cold starts.

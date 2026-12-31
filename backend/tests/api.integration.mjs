@@ -468,6 +468,247 @@ test("FinWise full-stack integration and account isolation", {
 
   t.diagnostic("Account export checks passed");
 
+  // CSV transaction import integration tests
+
+  const importPath = "/finance/transactions/import";
+
+  const csvRows = [
+    {
+      description: "CSV test salary",
+      amountPaise: 2500000,
+      currency: "INR",
+      type: "income",
+      category: "salary",
+      date: "2026-01-01"
+    },
+    {
+      description: "CSV test groceries",
+      amountPaise: 125050,
+      currency: "INR",
+      type: "expense",
+      category: "groceries",
+      date: "2026-01-02",
+      note: "Test purchase"
+    }
+  ];
+
+  const importBody = {
+    requestId: randomUUID(),
+    transactions: csvRows
+  };
+
+  async function importSnapshot(account) {
+    return api("/finance/snapshot", {
+      token: account.token
+    });
+  }
+
+  async function submitImport(account, body, status) {
+    return api(importPath, {
+      method: "POST",
+      token: account.token,
+      body,
+      status
+    });
+  }
+
+  const initialA = await importSnapshot(a);
+  const initialB = await importSnapshot(b);
+
+  // Authentication required
+
+  await api(importPath, {
+    method: "POST",
+    body: importBody,
+    status: 401
+  });
+
+  // Every row must be valid before anything is saved.
+
+  await submitImport(a, {
+    requestId: importBody.requestId,
+    transactions: [
+      csvRows[0],
+      { ...csvRows[1], amountPaise: -100 }
+    ]
+  }, 400);
+
+  await submitImport(a, {
+    requestId: randomUUID(),
+    transactions: []
+  }, 400);
+
+  await submitImport(a, {
+    requestId: randomUUID(),
+    transactions: [
+      { ...csvRows[0], date: "2026-02-30" }
+    ]
+  }, 400);
+
+  await submitImport(a, {
+    requestId: randomUUID(),
+    transactions: [
+      { ...csvRows[0], userId: b.id }
+    ]
+  }, 400);
+
+  assert.deepEqual(
+    (await importSnapshot(a)).transactions,
+    initialA.transactions
+  );
+
+  t.diagnostic("CSV authentication and validation checks passed");
+
+  // Successful import
+
+  const imported = await submitImport(a, importBody, 201);
+
+  assert.equal(imported.requestId, importBody.requestId);
+  assert.equal(imported.importedCount, 2);
+  assert.equal(imported.replayed, false);
+
+  const afterImport = await importSnapshot(a);
+
+  assert.equal(
+    afterImport.transactions.length,
+    initialA.transactions.length + 2
+  );
+
+  const importedExpense = afterImport.transactions.find(
+    (row) => row.description === "CSV test groceries"
+  );
+
+  assert.equal(importedExpense?.amountPaise, 125050);
+  assert.equal(importedExpense?.note, "Test purchase");
+
+  t.diagnostic("CSV import and monetary accuracy checks passed");
+
+  // Safe retries
+
+  const repeated = await submitImport(a, importBody, 200);
+
+  assert.equal(repeated.importedCount, 2);
+  assert.equal(repeated.replayed, true);
+
+  await submitImport(a, {
+    ...importBody,
+    transactions: [
+      { ...csvRows[0], amountPaise: 999900 },
+      csvRows[1]
+    ]
+  }, 409);
+
+  assert.deepEqual(
+    (await importSnapshot(a)).transactions,
+    afterImport.transactions
+  );
+
+  t.diagnostic("CSV retry and request conflict checks passed");
+
+  // Account isolation
+
+  assert.deepEqual(
+    (await importSnapshot(b)).transactions,
+    initialB.transactions
+  );
+
+  const independent = await submitImport(b, importBody, 201);
+
+  assert.equal(independent.replayed, false);
+  assert.equal(independent.importedCount, 2);
+
+  assert.deepEqual(
+    (await importSnapshot(a)).transactions,
+    afterImport.transactions
+  );
+
+  t.diagnostic("CSV account isolation checks passed");
+
+  // Concurrent requests with the same request ID
+
+  const concurrentBody = {
+    requestId: randomUUID(),
+    transactions: [{
+      ...csvRows[1],
+      description: "CSV concurrent request test"
+    }]
+  };
+
+  const responses = await Promise.all(
+    [1, 2].map(() => fetch(`${BASE}${importPath}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${a.token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(concurrentBody),
+      signal: AbortSignal.timeout(15000)
+    }))
+  );
+
+  assert.deepEqual(
+    responses.map((response) => response.status)
+      .sort((x, y) => x - y),
+    [200, 201]
+  );
+
+  const receipts = await Promise.all(
+    responses.map((response) => response.json())
+  );
+
+  assert.equal(
+    receipts.filter((receipt) => receipt.replayed).length,
+    1
+  );
+
+  assert.equal(
+    (await importSnapshot(a)).transactions.filter(
+      (row) => row.description === "CSV concurrent request test"
+    ).length,
+    1
+  );
+
+  t.diagnostic("CSV concurrent request checks passed");
+
+  // Request size and transaction count limits
+
+  const excessiveRows = {
+    requestId: randomUUID(),
+    transactions: Array.from({ length: 101 }, () => ({
+      description: "x",
+      amountPaise: 1,
+      currency: "INR",
+      type: "expense",
+      category: "groceries",
+      date: "2026-01-01"
+    }))
+  };
+
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(excessiveRows)) <= 16384
+  );
+
+  const beforeLimits = await importSnapshot(a);
+
+  await submitImport(a, excessiveRows, 400);
+
+  await submitImport(a, {
+    requestId: randomUUID(),
+    transactions: [{
+      ...csvRows[0],
+      note: "x".repeat(17000)
+    }]
+  }, 413);
+
+  assert.deepEqual(
+    (await importSnapshot(a)).transactions,
+    beforeLimits.transactions
+  );
+
+  t.diagnostic("CSV request limit checks passed");
+
+  t.diagnostic("CSV import integration checks passed");
+
   // Account deletion
 
   await deleteTestAccount(a);
