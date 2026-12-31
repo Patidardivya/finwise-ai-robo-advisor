@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "./db.js";
@@ -188,6 +189,147 @@ financeRouter.get("/snapshot", async (_req, res) => {
     });
   } catch (error) {
     handleDatabaseError(error, res);
+  }
+});
+
+// Bulk transaction import validation
+
+const importTransactionSchema = transactionSchema.refine(
+  (input) =>
+    !input.date.startsWith("0000-") &&
+    !/[\u0000-\u001f\u007f]/.test(input.description) &&
+    !/[\u0000-\u001f\u007f]/.test(input.note ?? ""),
+  {
+    message: "Invalid transaction import fields"
+  }
+);
+
+const transactionImportSchema = z.object({
+  requestId: z.string().uuid(),
+  transactions: z.array(importTransactionSchema).min(1).max(100)
+}).strict();
+
+// Atomic and retry-safe transaction import
+
+financeRouter.post("/transactions/import", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+
+  const result = transactionImportSchema.safeParse(req.body);
+
+  if (!result.success) {
+    res.status(400).json({
+      error: "Invalid transaction import details"
+    });
+    return;
+  }
+
+  const userId: string = res.locals.authUserId;
+  const requestId = result.data.requestId.toLowerCase();
+
+  const transactions = result.data.transactions.map((input) => ({
+    description: input.description,
+    amountPaise: input.amountPaise,
+    currency: input.currency,
+    type: input.type,
+    category: input.category,
+    date: input.date,
+    note: input.note || null
+  }));
+
+  const payloadHash = createHash("sha256")
+    .update(JSON.stringify(transactions))
+    .digest("hex");
+
+  try {
+    const outcome = await prisma.$transaction(async (tx) => {
+
+      // Reserve this request ID for the authenticated account.
+
+      const reservation = await tx.financeImportBatch.createMany({
+        data: [{
+          userId,
+          requestId,
+          payloadHash,
+          importedCount: transactions.length
+        }],
+        skipDuplicates: true
+      });
+
+      // An existing receipt means this request has already completed.
+
+      if (reservation.count === 0) {
+        const existing = await tx.financeImportBatch.findUniqueOrThrow({
+          where: {
+            userId_requestId: {
+              userId,
+              requestId
+            }
+          },
+          select: {
+            payloadHash: true,
+            importedCount: true
+          }
+        });
+
+        if (existing.payloadHash !== payloadHash) {
+          return {
+            conflict: true as const
+          };
+        }
+
+        return {
+          conflict: false as const,
+          importedCount: existing.importedCount,
+          replayed: true
+        };
+      }
+
+      // Save all transactions together.
+
+      const imported = await tx.financeTransaction.createMany({
+        data: transactions.map((input) => ({
+          userId,
+          description: input.description,
+          amountPaise: BigInt(input.amountPaise),
+          currency: input.currency,
+          type: input.type,
+          category: input.category,
+          date: new Date(`${input.date}T00:00:00.000Z`),
+          note: input.note
+        }))
+      });
+
+      if (imported.count !== transactions.length) {
+        throw new Error("Incomplete transaction import");
+      }
+
+      return {
+        conflict: false as const,
+        importedCount: imported.count,
+        replayed: false
+      };
+
+    }, {
+      isolationLevel: "ReadCommitted"
+    });
+
+    if (outcome.conflict) {
+      res.status(409).json({
+        error: "Import request ID was already used with different data"
+      });
+      return;
+    }
+
+    res.status(outcome.replayed ? 200 : 201).json({
+      requestId,
+      importedCount: outcome.importedCount,
+      replayed: outcome.replayed
+    });
+
+  } catch {
+    res.status(500).json({
+      error: "Transaction import failed. Please retry the same request."
+    });
   }
 });
 

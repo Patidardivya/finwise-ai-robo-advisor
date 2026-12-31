@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { useToast } from '@/components/common/Toast'
 import { TransactionList } from '@/components/transactions/TransactionList'
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal'
+import { TransactionCsvModal } from '@/components/transactions/TransactionCsvModal'
 import { sumMoney } from '@/utils/money'
 
 type TypeFilter = 'all' | 'income' | 'expense'
@@ -22,6 +23,7 @@ type TypeFilter = 'all' | 'income' | 'expense'
 export default function TransactionsPage() {
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [csvOpen, setCsvOpen] = useState(false)
 
   function openNew() {
     setEditing(null)
@@ -34,10 +36,16 @@ export default function TransactionsPage() {
         title="Transactions"
         description="Search, filter and manage every income and expense entry."
         actions={
-          <Button onClick={openNew}>
-            <Plus aria-hidden="true" />
-            Add transaction
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => setCsvOpen(true)}>
+              Import CSV
+            </Button>
+
+            <Button onClick={openNew}>
+              <Plus aria-hidden="true" />
+              Add transaction
+            </Button>
+          </>
         }
       />
       <DataGate>
@@ -50,6 +58,12 @@ export default function TransactionsPage() {
         />
       </DataGate>
       <TransactionFormModal open={formOpen} transaction={editing} onClose={() => setFormOpen(false)} />
+      {csvOpen && (
+        <TransactionCsvModal
+          open={csvOpen}
+          onClose={() => setCsvOpen(false)}
+        />
+      )}
     </div>
   )
 }

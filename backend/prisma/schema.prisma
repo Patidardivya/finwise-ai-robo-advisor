@@ -10,19 +10,20 @@ datasource db {
 }
 
 model User {
-  preferences         UserPreferences?
-  educationProgress   EducationProgress?
-  authVersion         Int                  @default(0)
-  financeTransactions FinanceTransaction[]
-  financeBudgets      FinanceBudget[]
-  financeGoals        FinanceGoal[]
-  id                  String               @id @default(uuid()) @db.Uuid
-  name                String
-  email               String               @unique
-  passwordHash        String
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  riskAssessments     RiskAssessment[]
+  financeImportBatches FinanceImportBatch[]
+  preferences          UserPreferences?
+  educationProgress    EducationProgress?
+  authVersion          Int                  @default(0)
+  financeTransactions  FinanceTransaction[]
+  financeBudgets       FinanceBudget[]
+  financeGoals         FinanceGoal[]
+  id                   String               @id @default(uuid()) @db.Uuid
+  name                 String
+  email                String               @unique
+  passwordHash         String
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  riskAssessments      RiskAssessment[]
 }
 
 enum RiskLevel {
@@ -175,4 +176,17 @@ model EducationProgress {
   updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FinanceImportBatch {
+  userId        String   @db.Uuid
+  requestId     String   @db.Uuid
+  payloadHash   String   @db.Char(64)
+  importedCount Int
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, requestId])
+  @@index([userId, createdAt])
 }
