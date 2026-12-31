@@ -41,7 +41,7 @@ export function TrendChart<T extends object>({ data, xKey, series, height = 240,
             axisLine={false}
             width={56}
             tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
-            tickFormatter={(v: number) => money(v, { compact: true })}
+            tickFormatter={(v: number) => Number.isFinite(v) ? money(Number(v.toFixed(2)), { compact: Math.abs(v) >= 1000 }) : ""}
           />
           <Tooltip cursor={{ stroke: 'var(--border)' }} content={<ChartTooltip labels={labels} />} />
           {series.map((s) => (
