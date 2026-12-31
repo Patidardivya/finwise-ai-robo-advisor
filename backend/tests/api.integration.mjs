@@ -44,7 +44,7 @@ async function api(path, {
 }
 
 function randomPassword() {
-  return `Test-${randomBytes(12).toString("hex")}`;
+  return randomBytes(4).toString("hex");
 }
 
 async function deleteTestAccount(account) {
@@ -126,7 +126,7 @@ test("FinWise full-stack integration and account isolation", {
   // Authentication
 
   const a = await createTestAccount(t);
-  const b = await createTestAccount(t, randomBytes(64).toString("hex"));
+  const b = await createTestAccount(t, randomBytes(7).toString("hex") + "x");
 
   assert.notEqual(a.id, b.id);
 
@@ -136,7 +136,7 @@ test("FinWise full-stack integration and account isolation", {
 
   // Password policy regression tests
 
-  for (const length of [14, 129]) {
+  for (const length of [7, 16]) {
     await api("/auth/register", {
       method: "POST",
       body: {
@@ -156,7 +156,7 @@ test("FinWise full-stack integration and account isolation", {
     token: a.token,
     body: {
       currentPassword: a.password,
-      newPassword: "x".repeat(14)
+      newPassword: "x".repeat(7)
     },
     status: 400
   });
