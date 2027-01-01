@@ -160,6 +160,28 @@ class MoneyMentorTests(unittest.TestCase):
             result.content.lower(),
         )
 
+    def test_compound_interest_response(self):
+        for question in [
+            "Explain compound interest",
+            "How does compound interest affect savings?",
+            "What is compounding?"
+        ]:
+            with self.subTest(question=question):
+                result = self.ask(question)
+
+                self.assertIn("compound interest", result.content.lower())
+                self.assertIn("1,210", result.content)
+                self.assertIn("uncertain", result.content.lower())
+
+                self.assertEqual(
+                    result.engineVersion,
+                    "mentor-rules-v1",
+                )
+
+    def test_debt_response_remains_available(self):
+        result = self.ask("Explain debt and loan interest")
+        self.assertIn("debt is money borrowed", result.content.lower())
+
     def test_personal_investment_request(self):
         result = self.ask("Should I buy stocks?")
 

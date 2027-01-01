@@ -344,7 +344,25 @@ User questions are limited to 500 characters.
 
 The response includes message, engineVersion and purpose.
 
-The current engine is mentor-rules-v1.
+The optional boolean allowExternalAi defaults to false.
+External AI calls require explicit consent and eligible
+conversation content.
+
+Supported response engine versions:
+
+- mentor-rules-v1: Local financial education response.
+- mentor-openrouter-v1: External AI-generated response.
+
+The response purpose is FINANCIAL_EDUCATION.
+Private responses use Cache-Control: no-store.
+
+Output is limited to 1200 characters. Provider failures
+fall back to the local engine when possible.
+
+The external provider is disabled by default.
+Filtering is heuristic, and AI-generated answers may
+be inaccurate. This endpoint does not provide validated
+personal investment recommendations.
 
 ## Account Preferences
 
@@ -457,6 +475,6 @@ Error responses generally include an error message.
 - Authentication sessions do not persist after page reload.
 - Login event history is not recorded.
 - Password recovery and email verification are pending.
-- Portfolio and Money Mentor engines are rule-based.
+- Portfolio simulations remain rule-based. Money Mentor supports optional external AI with a local fallback.
 
 See v2-project-audit.md for the planned improvements.

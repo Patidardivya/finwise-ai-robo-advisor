@@ -36,6 +36,7 @@ jobs:
       SHADOW_DATABASE_URL: postgresql://finwise_ci:finwise-ci-test-only@127.0.0.1:5432/finwise_ci_shadow?schema=public
       AI_SERVICE_URL: http://127.0.0.1:8000
       VITE_API_BASE_URL: /api
+      FINWISE_OPENROUTER_ENABLED: '0'
 
     steps:
       - name: Checkout repository

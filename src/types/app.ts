@@ -25,11 +25,16 @@ export interface AppNotification {
 
 export type ChatRole = 'user' | 'assistant'
 
+export type MentorEngineVersion =
+  | 'mentor-rules-v1'
+  | 'mentor-openrouter-v1'
+
 export interface ChatMessage {
   id: string
   role: ChatRole
   content: string
   createdAt: string
+  engineVersion?: MentorEngineVersion
 }
 
 export type AsyncStatus = 'loading' | 'error' | 'ready'
