@@ -17,13 +17,22 @@ import { TransactionList } from '@/components/transactions/TransactionList'
 import { TransactionFormModal } from '@/components/transactions/TransactionFormModal'
 import { TransactionCsvModal } from '@/components/transactions/TransactionCsvModal'
 import { sumMoney } from '@/utils/money'
+import { useTransactionPages } from '@/hooks/useTransactionPages'
+import { USE_MOCK_API } from '@/services/apiClient'
+import { TRANSACTION_PAGE_SIZE } from '@/utils/transactionPages'
 
 type TypeFilter = 'all' | 'income' | 'expense'
 
 export default function TransactionsPage() {
+  const { loadSnapshot } = useFinance()
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [csvOpen, setCsvOpen] = useState(false)
+
+  function openCsv() {
+    if (!USE_MOCK_API) loadSnapshot()
+    setCsvOpen(true)
+  }
 
   function openNew() {
     setEditing(null)
@@ -37,7 +46,7 @@ export default function TransactionsPage() {
         description="Search, filter and manage every income and expense entry."
         actions={
           <>
-            <Button variant="secondary" onClick={() => setCsvOpen(true)}>
+            <Button variant="secondary" onClick={openCsv}>
               Import CSV
             </Button>
 
@@ -48,7 +57,17 @@ export default function TransactionsPage() {
           </>
         }
       />
-      <DataGate>
+      {USE_MOCK_API ? (
+        <DataGate>
+          <TransactionsBody
+            onEdit={(t) => {
+              setEditing(t)
+              setFormOpen(true)
+            }}
+            onAdd={openNew}
+          />
+        </DataGate>
+      ) : (
         <TransactionsBody
           onEdit={(t) => {
             setEditing(t)
@@ -56,7 +75,7 @@ export default function TransactionsPage() {
           }}
           onAdd={openNew}
         />
-      </DataGate>
+      )}
       <TransactionFormModal open={formOpen} transaction={editing} onClose={() => setFormOpen(false)} />
       {csvOpen && (
         <TransactionCsvModal
@@ -69,7 +88,7 @@ export default function TransactionsPage() {
 }
 
 function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void; onAdd: () => void }) {
-  const { transactions, deleteTransaction } = useFinance()
+  const { transactions, transactionRevision, deleteTransaction } = useFinance()
   const { money } = usePreferences()
   const { notify } = useToast()
   const [params, setParams] = useSearchParams()
@@ -80,7 +99,27 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
   const [to, setTo] = useState('')
   const [deleting, setDeleting] = useState<Transaction | null>(null)
 
+  const [pageSize, setPageSize] = useState(
+    TRANSACTION_PAGE_SIZE,
+  )
+
+  const remoteQuery = useMemo(() => ({
+    limit: pageSize,
+    q: query,
+    type: type === 'all' ? undefined : type,
+    category: category === 'all' ? undefined : category,
+    from: from || undefined,
+    to: to || undefined,
+  }), [pageSize, query, type, category, from, to])
+
+  const pagination = useTransactionPages(
+    remoteQuery,
+    transactionRevision,
+    !USE_MOCK_API,
+  )
+
   const filtered = useMemo(() => {
+    if (!USE_MOCK_API) return []
     const q = query.trim().toLowerCase()
     return transactions.filter(
       (t) =>
@@ -92,13 +131,29 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
     )
   }, [transactions, query, type, category, from, to])
 
-  const totals = useMemo(
+  const localTotals = useMemo(
     () => ({
       income: sumMoney(filtered.filter((t) => t.type === 'income').map((t) => t.amount)),
-      expense: sumMoney(filtered.filter((t) => t.type === 'expense').map((t) => t.amount)),
+      expenses: sumMoney(filtered.filter((t) => t.type === 'expense').map((t) => t.amount)),
     }),
     [filtered],
   )
+
+  const visibleTransactions = USE_MOCK_API
+    ? filtered
+    : pagination.page?.transactions ?? []
+
+  const totals = USE_MOCK_API
+    ? localTotals
+    : pagination.page?.totals
+
+  const matchingCount = USE_MOCK_API
+    ? filtered.length
+    : pagination.page?.matchingCount
+
+  const totalCount = USE_MOCK_API
+    ? transactions.length
+    : pagination.page?.totalCount
 
   const hasFilters = query || type !== 'all' || category !== 'all' || from || to
 
@@ -117,7 +172,11 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
     setTo('')
   }
 
-  if (!transactions.length) {
+  if (
+    USE_MOCK_API
+      ? transactions.length === 0
+      : pagination.page?.totalCount === 0
+  ) {
     return (
       <Card>
         <EmptyState
@@ -137,11 +196,14 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
           <label className="relative flex items-center md:col-span-2 xl:col-span-1">
             <span className="sr-only">Search transactions</span>
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search description or note" className="pl-9" />
+            <Input type="search" maxLength={100} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search description or note" className="pl-9" />
           </label>
           <label className="flex flex-col gap-1">
             <span className="sr-only">Type</span>
-            <Select value={type} onChange={(e) => setType(e.target.value as TypeFilter)}>
+            <Select value={type} onChange={(e) => {
+              setType(e.target.value as TypeFilter)
+              setCategory('all')
+            }}>
               <option value="all">All types</option>
               <option value="income">Income</option>
               <option value="expense">Expenses</option>
@@ -169,10 +231,45 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <p className="text-muted-foreground" aria-live="polite">
-            <span className="font-semibold text-foreground">{filtered.length}</span> of {transactions.length} transactions ·{' '}
-            <span className="tabular font-mono text-primary-strong">+{money(totals.income)}</span> ·{' '}
-            <span className="tabular font-mono text-foreground">−{money(totals.expense)}</span>
+            {totals ? (
+              <>
+                <span className="font-semibold text-foreground">
+                  {matchingCount}
+                </span>
+                {' of '}{totalCount} transactions
+                {' · '}
+                <span className="font-mono text-primary-strong">
+                  +{money(totals.income)}
+                </span>
+                {' · '}
+                <span className="font-mono text-foreground">
+                  {money(-totals.expenses)}
+                </span>
+              </>
+            ) : pagination.loading ? (
+              'Loading matching transactions...'
+            ) : (
+              'Transaction totals unavailable'
+            )}
           </p>
+
+          {!USE_MOCK_API && (
+            <label className="flex items-center gap-2">
+              <span>Rows per page</span>
+
+              <Select
+                aria-label="Rows per page"
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="h-9 w-24"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </Select>
+            </label>
+          )}
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <FilterX aria-hidden="true" />
@@ -183,8 +280,26 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
       </Card>
 
       <Card className="overflow-hidden">
-        {filtered.length ? (
-          <TransactionList transactions={filtered} onEdit={onEdit} onDelete={setDeleting} />
+        {!USE_MOCK_API && pagination.error ? (
+          <div className="flex flex-col items-start gap-3 p-6">
+            <p role="alert" className="text-sm text-destructive">
+              {pagination.error}
+            </p>
+
+            <Button variant="secondary" onClick={pagination.retry}>
+              Retry
+            </Button>
+          </div>
+        ) : !USE_MOCK_API && pagination.loading ? (
+          <p role="status" className="p-6 text-sm text-muted-foreground">
+            Loading transactions...
+          </p>
+        ) : visibleTransactions.length ? (
+          <TransactionList
+            transactions={visibleTransactions}
+            onEdit={onEdit}
+            onDelete={setDeleting}
+          />
         ) : (
           <EmptyState
             icon={<SearchX />}
@@ -198,6 +313,35 @@ function TransactionsBody({ onEdit, onAdd }: { onEdit: (t: Transaction) => void;
           />
         )}
       </Card>
+
+      {!USE_MOCK_API && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            Page {pagination.pageNumber}
+            {pagination.page && (
+              <> · {visibleTransactions.length} transactions shown</>
+            )}
+          </p>
+
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              disabled={!pagination.hasPrevious || pagination.loading}
+              onClick={pagination.previous}
+            >
+              Previous
+            </Button>
+
+            <Button
+              variant="secondary"
+              disabled={!pagination.hasNext || pagination.loading}
+              onClick={pagination.next}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleting)}

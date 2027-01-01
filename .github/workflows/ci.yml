@@ -90,11 +90,11 @@ jobs:
       - name: Frontend production build
         run: corepack pnpm run build
 
-      - name: Risk and exchange rate engine tests
-        run: corepack pnpm --filter @finwise/backend exec tsx --test tests/risk-engine.test.ts tests/exchange-rates.test.ts tests/exchange-rate-service.test.ts
+      - name: Backend engine and pagination tests
+        run: corepack pnpm --filter @finwise/backend exec tsx --test tests/risk-engine.test.ts tests/exchange-rates.test.ts tests/exchange-rate-service.test.ts tests/transaction-pagination.test.ts
 
       - name: Frontend calculation tests
-        run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts ../tests/transaction-csv.test.ts ../tests/currency-conversion.test.ts ../tests/exchange-rates-frontend.test.ts ../tests/financial-reports.test.ts ../tests/report-csv.test.ts
+        run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts ../tests/transaction-csv.test.ts ../tests/currency-conversion.test.ts ../tests/exchange-rates-frontend.test.ts ../tests/financial-reports.test.ts ../tests/report-csv.test.ts ../tests/transaction-pages.test.ts
 
       - name: Python engine tests
         working-directory: ai-service

@@ -938,6 +938,327 @@ test("FinWise full-stack integration and account isolation", {
 
   t.diagnostic("CSV import integration checks passed");
 
+  // Paginated transaction history integration tests
+
+  {
+    const pagePath = "/finance/transactions";
+    const marker = `pagination-${randomUUID()}`;
+
+    function getPage(account, params = {}) {
+      return api(
+        `${pagePath}?${new URLSearchParams(params)}`,
+        { token: account.token }
+      );
+    }
+
+    await api(pagePath, { status: 401 });
+
+    for (const query of [
+      "limit=0",
+      "limit=101",
+      "limit=10&limit=20",
+      "cursor=invalid",
+      "type=invalid",
+      "category=invalid",
+      "from=2027-02-30",
+      "from=2027-02-01&to=2027-01-01",
+      `userId=${b.id}`
+    ]) {
+      await api(`${pagePath}?${query}`, {
+        token: a.token,
+        status: 400
+      });
+    }
+
+    t.diagnostic("Pagination authentication and query validation passed");
+
+    // Create multiple records sharing the same date and batch.
+    const specialDescriptions = [
+      "100%",
+      "100X",
+      "food_item",
+      "foodXitem",
+      "path\\name",
+      "pathXname"
+    ];
+
+    const pageRows = Array.from(
+      { length: 26 },
+      (_, index) => ({
+        description:
+          `${marker} ${specialDescriptions[index] ?? `item ${index}`}`,
+        amountPaise: 101 + index,
+        currency: "INR",
+        type: "expense",
+        category: "groceries",
+        date: "2027-01-01"
+      })
+    );
+
+    pageRows.push({
+      description: `${marker} salary`,
+      amountPaise: 12345,
+      currency: "INR",
+      type: "income",
+      category: "salary",
+      date: "2027-01-02"
+    });
+
+    pageRows.push({
+      description: "Pagination note-only record",
+      amountPaise: 777,
+      currency: "INR",
+      type: "expense",
+      category: "housing",
+      date: "2026-12-31",
+      note: `${marker} note-only`
+    });
+
+    await submitImport(a, {
+      requestId: randomUUID(),
+      transactions: pageRows
+    }, 201);
+
+    await submitImport(b, {
+      requestId: randomUUID(),
+      transactions: [{
+        description: `${marker} other-account`,
+        amountPaise: 9988,
+        currency: "INR",
+        type: "expense",
+        category: "groceries",
+        date: "2026-12-30"
+      }]
+    }, 201);
+
+    const snapshotA = await importSnapshot(a);
+
+    const expectedRows = snapshotA.transactions.filter(
+      (row) =>
+        row.description.includes(marker) ||
+        (row.note ?? "").includes(marker)
+    );
+
+    assert.equal(expectedRows.length, 28);
+
+    const expectedIncome = pageRows
+      .filter((row) => row.type === "income")
+      .reduce((sum, row) => sum + row.amountPaise, 0);
+
+    const expectedExpenses = pageRows
+      .filter((row) => row.type === "expense")
+      .reduce((sum, row) => sum + row.amountPaise, 0);
+
+    const defaultPage = await getPage(a, {
+      q: marker
+    });
+
+    assert.equal(defaultPage.limit, 25);
+    assert.equal(defaultPage.transactions.length, 25);
+    assert.equal(defaultPage.matchingCount, 28);
+    assert.equal(defaultPage.totalCount, snapshotA.transactions.length);
+    assert.ok(defaultPage.nextCursor);
+
+    assert.deepEqual(defaultPage.totals, {
+      incomePaise: expectedIncome,
+      expensePaise: expectedExpenses,
+      currency: "INR"
+    });
+
+    const lastPage = await getPage(a, {
+      q: marker,
+      cursor: defaultPage.nextCursor
+    });
+
+    assert.equal(lastPage.transactions.length, 3);
+    assert.equal(lastPage.nextCursor, null);
+    assert.deepEqual(lastPage.totals, defaultPage.totals);
+
+    t.diagnostic("Default page size and complete financial totals passed");
+
+    // Traverse every page and ensure no record is skipped
+    // or returned twice.
+
+    const collected = [];
+    let nextCursor = null;
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const result = await getPage(a, {
+        q: marker,
+        limit: "5",
+        ...(nextCursor ? { cursor: nextCursor } : {})
+      });
+
+      assert.ok(result.transactions.length <= 5);
+      assert.equal(result.matchingCount, 28);
+      assert.deepEqual(result.totals, defaultPage.totals);
+
+      collected.push(...result.transactions);
+      nextCursor = result.nextCursor;
+
+      if (!nextCursor) break;
+    }
+
+    assert.equal(nextCursor, null);
+    assert.equal(collected.length, 28);
+    assert.equal(new Set(collected.map((row) => row.id)).size, 28);
+
+    assert.deepEqual(
+      collected.map((row) => row.id).sort(),
+      expectedRows.map((row) => row.id).sort()
+    );
+
+    for (let index = 1; index < collected.length; index++) {
+      assert.ok(
+        collected[index - 1].date >= collected[index].date
+      );
+    }
+
+    const repeatedPage = await getPage(a, {
+      q: marker,
+      limit: "5"
+    });
+
+    assert.deepEqual(
+      repeatedPage.transactions,
+      collected.slice(0, 5)
+    );
+
+    const sameDay = collected.filter(
+      (row) => row.date === "2027-01-01"
+    );
+
+    assert.equal(sameDay.length, 26);
+
+    assert.deepEqual(
+      sameDay.map((row) => row.id),
+      sameDay.map((row) => row.id).sort().reverse()
+    );
+
+    t.diagnostic("Stable pagination without missing or repeated records passed");
+
+    // Type and category filters.
+
+    const incomePage = await getPage(a, {
+      q: marker,
+      type: "income"
+    });
+
+    assert.equal(incomePage.matchingCount, 1);
+    assert.equal(incomePage.totals.incomePaise, 12345);
+    assert.equal(incomePage.totals.expensePaise, 0);
+
+    const groceriesPage = await getPage(a, {
+      q: marker,
+      type: "expense",
+      category: "groceries"
+    });
+
+    assert.equal(groceriesPage.matchingCount, 26);
+
+    const datedPage = await getPage(a, {
+      q: marker,
+      from: "2027-01-01",
+      to: "2027-01-01",
+      limit: "100"
+    });
+
+    assert.equal(datedPage.transactions.length, 26);
+    assert.equal(datedPage.nextCursor, null);
+
+    t.diagnostic("Transaction category, type and date filters passed");
+
+    // Search must support case-insensitive descriptions
+    // and notes while treating wildcard characters literally.
+
+    const upperCase = await getPage(a, {
+      q: marker.toUpperCase()
+    });
+
+    assert.equal(upperCase.matchingCount, 28);
+
+    const noteSearch = await getPage(a, {
+      q: `${marker} note-only`
+    });
+
+    assert.equal(noteSearch.matchingCount, 1);
+    assert.equal(noteSearch.transactions[0].amountPaise, 777);
+
+    for (const text of ["100%", "food_item", "path\\name"]) {
+      const literalSearch = await getPage(a, {
+        q: `${marker} ${text}`
+      });
+
+      assert.equal(literalSearch.matchingCount, 1);
+
+      assert.equal(
+        literalSearch.transactions[0].description,
+        `${marker} ${text}`
+      );
+    }
+
+    const emptyPage = await getPage(a, {
+      q: randomUUID()
+    });
+
+    assert.deepEqual(emptyPage.transactions, []);
+    assert.equal(emptyPage.matchingCount, 0);
+    assert.equal(emptyPage.nextCursor, null);
+
+    assert.deepEqual(emptyPage.totals, {
+      incomePaise: 0,
+      expensePaise: 0,
+      currency: "INR"
+    });
+
+    t.diagnostic("Literal search and empty result handling passed");
+
+    // Reusing another account's cursor must never grant
+    // access to that account's financial records.
+
+    const otherPage = await getPage(b, {
+      q: marker,
+      cursor: defaultPage.nextCursor
+    });
+
+    assert.equal(otherPage.matchingCount, 1);
+    assert.equal(otherPage.transactions.length, 1);
+
+    assert.equal(
+      otherPage.transactions[0].description,
+      `${marker} other-account`
+    );
+
+    assert.deepEqual(otherPage.totals, {
+      incomePaise: 0,
+      expensePaise: 9988,
+      currency: "INR"
+    });
+
+    const response = await fetch(
+      `${BASE}${pagePath}?limit=1`,
+      {
+        headers: {
+          Authorization: `Bearer ${a.token}`
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    assert.equal(response.status, 200);
+
+    assert.equal(
+      response.headers.get("cache-control"),
+      "no-store"
+    );
+
+    await response.json();
+
+    t.diagnostic("Paginated transaction account isolation passed");
+    t.diagnostic("Transaction pagination integration checks passed");
+  }
+
   // Account deletion
 
   await deleteTestAccount(a);

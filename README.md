@@ -16,6 +16,7 @@ https://finwise-ai-robo-advisor.onrender.com
 - Multi-currency display with ten currencies, account preferences and reference exchange rate conversion
 - Income and expense management
 - CSV transaction import with validation, duplicate warnings and atomic saving
+- Server-side transaction pagination, filtering and search with on-demand financial data loading
 - Category-based budgets
 - Savings goals and contributions
 - Investor risk assessment

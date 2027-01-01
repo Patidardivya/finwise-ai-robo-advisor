@@ -69,6 +69,7 @@ All finance endpoints require authentication.
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
 | GET | /api/finance/snapshot | Retrieve financial records |
+| GET | /api/finance/transactions | Retrieve paginated transactions and filtered totals |
 | POST | /api/finance/transactions | Create transaction |
 | POST | /api/finance/transactions/import | Atomically import transactions |
 | PUT | /api/finance/transactions/:id | Update transaction |
@@ -121,6 +122,53 @@ Contribution fields:
 - amountPaise
 - currency
 - date
+
+### Paginated Transactions
+
+GET /api/finance/transactions
+
+Authentication required. Responses use Cache-Control: no-store.
+
+Supported query parameters:
+
+| Parameter | Description |
+|-----------|-------------|
+| limit | Page size from 1 to 100; default 25 |
+| cursor | Cursor returned by the previous response |
+| q | Case-insensitive literal description or note search, maximum 100 characters |
+| type | income or expense |
+| category | Supported transaction category |
+| from | Inclusive start date, YYYY-MM-DD |
+| to | Inclusive end date, YYYY-MM-DD |
+
+Invalid query parameters return HTTP 400.
+
+Response fields:
+
+- transactions: Records for the requested page.
+- limit: Requested page size.
+- nextCursor: Cursor for the next page, or null.
+- matchingCount: Count of all matching transactions.
+- totalCount: Count of all transactions in the account.
+- totals: incomePaise, expensePaise and currency (INR).
+
+Transactions are ordered by date, creation timestamp and
+record ID in descending order.
+
+Each query is restricted to the authenticated account.
+A cursor does not grant access to another account.
+
+Financial totals include all matching records, not only
+the current page. Monetary amounts remain integer paise.
+
+The frontend resets pagination when filters or financial
+records change. Separate page requests may observe changes
+made by concurrent transactions.
+
+The Transactions page retrieves paginated records initially.
+The financial snapshot is loaded when required for CSV
+duplicate checking. Dashboard and reports continue to use
+the complete financial snapshot.
 
 ### Bulk Transaction Import
 

@@ -34,7 +34,7 @@ export function TransactionCsvModal({
   const helpId = useId()
   const requestId = useRef(0)
   const { baseMoney: money } = usePreferences()
-  const { transactions, status, reload } = useFinance()
+  const { transactions, status, reload, loadSnapshot } = useFinance()
 
   const [fileName, setFileName] = useState('')
   const [reading, setReading] = useState(false)
@@ -369,11 +369,28 @@ export function TransactionCsvModal({
                 : 'Correct the invalid rows before importing.'}
             </p>
 
-            {status !== 'ready' && (
+            {!receipt && !attempted && status === 'loading' && (
               <p role="status" className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
-                Existing transaction records are unavailable.
-                Duplicate checks are limited to this CSV file.
+                Loading existing transactions for duplicate checks.
+                Import will be available when loading completes.
               </p>
+            )}
+
+            {!receipt && !attempted && status === 'error' && (
+              <div className="flex flex-col items-start gap-3 rounded-lg border border-border p-3">
+                <p role="alert" className="text-sm text-destructive">
+                  Existing transactions could not be loaded.
+                  Retry before importing to complete duplicate checks.
+                </p>
+
+                <Button
+                  variant="secondary"
+                  onClick={loadSnapshot}
+                  disabled={saving}
+                >
+                  Retry duplicate checks
+                </Button>
+              </div>
             )}
 
             {!receipt && duplicateWarnings.length > 0 && (
