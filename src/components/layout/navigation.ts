@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   BookOpen,
+  FileText,
   LayoutDashboard,
   LineChart,
   PiggyBank,
@@ -25,6 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/portfolio', label: 'Portfolio Planner', icon: Target },
   { to: '/mentor', label: 'AI Money Mentor', icon: Sparkles, ai: true },
   { to: '/insights', label: 'Spending Insights', icon: LineChart },
+  { to: '/reports', label: 'Financial Reports', icon: FileText },
   { to: '/education', label: 'Financial Education', icon: BookOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
