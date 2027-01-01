@@ -33,7 +33,7 @@ export function TransactionCsvModal({
   const inputId = useId()
   const helpId = useId()
   const requestId = useRef(0)
-  const { money } = usePreferences()
+  const { baseMoney: money } = usePreferences()
   const { transactions, status, reload } = useFinance()
 
   const [fileName, setFileName] = useState('')

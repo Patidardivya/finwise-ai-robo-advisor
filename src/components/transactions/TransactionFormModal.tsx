@@ -137,7 +137,7 @@ function TransactionForm({ open, onClose, transaction }: Props) {
           <Input value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="e.g. Weekly groceries" maxLength={100} autoFocus />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Amount" error={errors.amount}>
+          <Field label="Amount (INR)" error={errors.amount}>
             <Input inputMode="decimal" value={form.amount} onChange={(e) => set('amount', e.target.value)} placeholder="0.00" className="font-mono" />
           </Field>
           <Field label="Date" error={errors.date}>

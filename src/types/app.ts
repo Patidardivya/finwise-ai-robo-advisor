@@ -1,4 +1,4 @@
-export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'INR' | 'CAD' | 'AUD'
+export type CurrencyCode = 'INR' | 'USD' | 'GBP' | 'EUR' | 'CAD' | 'AUD' | 'JPY' | 'AED' | 'CHF' | 'SGD'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 

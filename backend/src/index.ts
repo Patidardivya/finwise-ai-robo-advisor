@@ -11,6 +11,7 @@ import { portfolioRouter } from "./portfolio.js";
 import { financeRouter } from "./finance.js";
 import { mentorRouter } from "./mentor.js";
 import { settingsRouter } from "./settings.js";
+import { exchangeRatesRouter } from "./exchange-rate-router.js";
 import { educationRouter } from "./education.js";
 
 const app = express();
@@ -38,6 +39,7 @@ app.use("/api/portfolio", portfolioRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/mentor", mentorRouter);
 app.use("/api/settings", settingsRouter);
+app.use("/api/exchange-rates", exchangeRatesRouter);
 app.use("/api/education", educationRouter);
 
 app.get("/api/health", (_req, res) => {

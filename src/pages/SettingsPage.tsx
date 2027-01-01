@@ -28,7 +28,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="Manage your profile, preferences and account." />
       <PrototypeNotice>
         In live mode, your profile and financial records are saved to your account. Learning progress is synchronized with your account.
-        Theme and notification preferences are saved to your account in live mode. Notification delivery is not implemented yet.
+        Theme, display currency and notification preferences are saved to your account in live mode. Notification delivery is not implemented yet.
       </PrototypeNotice>
       <div className="grid gap-6 xl:grid-cols-2">
         <ProfileSection />
@@ -115,7 +115,7 @@ function ProfileSection() {
 }
 
 function PreferencesSection() {
-  const { theme, setTheme, currency, setCurrency, themeStorageError } = usePreferences()
+  const { theme, setTheme, currency, setCurrency, settingsReady, themeStorageError } = usePreferences()
   return (
     <Card>
       <CardHeader title="Preferences" />
@@ -134,14 +134,15 @@ function PreferencesSection() {
             ]}
           />
         </div>
-        <Field label="Currency display" hint={USE_MOCK_API ? "Demo currency display only." : "Live financial records currently support INR only."}>
+        <Field label="Currency display" hint={USE_MOCK_API ? "Live exchange rates require an account connection." : "Choose your preferred display currency. Original financial entries remain in INR."}>
           <Select
             value={currency}
+            disabled={!settingsReady}
             onChange={(e) => {
               if (isCurrencyCode(e.target.value)) setCurrency(e.target.value)
             }}
           >
-            {CURRENCY_OPTIONS.filter((c) => USE_MOCK_API || c.code === "INR").map((c) => (
+            {CURRENCY_OPTIONS.filter((c) => !USE_MOCK_API || c.code === "INR").map((c) => (
               <option key={c.code} value={c.code}>
                 {c.label}
               </option>

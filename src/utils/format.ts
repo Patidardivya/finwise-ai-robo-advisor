@@ -10,6 +10,10 @@ const LOCALE_BY_CURRENCY: Record<CurrencyCode, string> = {
   INR: 'en-IN',
   CAD: 'en-CA',
   AUD: 'en-AU',
+  JPY: 'ja-JP',
+  AED: 'en-AE',
+  CHF: 'en-CH',
+  SGD: 'en-SG',
 }
 
 export const CURRENCY_OPTIONS: { code: CurrencyCode; label: string }[] = [
@@ -19,6 +23,10 @@ export const CURRENCY_OPTIONS: { code: CurrencyCode; label: string }[] = [
   { code: 'GBP', label: 'British Pound (GBP)' },
   { code: 'CAD', label: 'Canadian Dollar (CAD)' },
   { code: 'AUD', label: 'Australian Dollar (AUD)' },
+  { code: 'JPY', label: 'Japanese Yen (JPY)' },
+  { code: 'AED', label: 'UAE Dirham (AED)' },
+  { code: 'CHF', label: 'Swiss Franc (CHF)' },
+  { code: 'SGD', label: 'Singapore Dollar (SGD)' },
 ]
 
 export function isCurrencyCode(value: string): value is CurrencyCode {
@@ -43,6 +51,67 @@ export function formatCurrency(amount: number, currency: CurrencyCode, options: 
     signDisplay: signed ? 'exceptZero' : 'auto',
   })
   return formatter.format(amount)
+}
+
+/** Selects INR when a usable conversion rate is unavailable. */
+export function resolveDisplayCurrency(
+  currency: CurrencyCode,
+  unitsPerInr?: number | null,
+): CurrencyCode {
+  if (currency === 'INR') return 'INR'
+
+  return typeof unitsPerInr === 'number' &&
+    Number.isFinite(unitsPerInr) &&
+    unitsPerInr > 0
+    ? currency
+    : 'INR'
+}
+
+/** Formats an INR amount using an approximate reference exchange rate. */
+export function formatDisplayCurrency(
+  amount: number,
+  currency: CurrencyCode,
+  unitsPerInr?: number | null,
+  options: CurrencyFormatOptions = {},
+): string {
+  const effectiveCurrency = resolveDisplayCurrency(
+    currency,
+    unitsPerInr,
+  )
+
+  if (effectiveCurrency === 'INR') {
+    return formatCurrency(amount, 'INR', options)
+  }
+
+  // Validate the original monetary amount in integer paise.
+  const paise = rupeesToPaise(amount)
+
+  const converted = (paise / 100) * unitsPerInr!
+
+  if (!Number.isFinite(converted)) {
+    throw new RangeError('Converted amount is outside the supported range.')
+  }
+
+  const {
+    compact = false,
+    decimals = true,
+    signed = false,
+  } = options
+
+  const fractionDigits =
+    effectiveCurrency === 'JPY' || !decimals ? 0 : 2
+
+  return new Intl.NumberFormat(
+    LOCALE_BY_CURRENCY[effectiveCurrency],
+    {
+      style: 'currency',
+      currency: effectiveCurrency,
+      notation: compact ? 'compact' : 'standard',
+      minimumFractionDigits: compact ? 0 : fractionDigits,
+      maximumFractionDigits: compact ? 1 : fractionDigits,
+      signDisplay: signed ? 'exceptZero' : 'auto',
+    },
+  ).format(converted)
 }
 
 export function formatPercent(value: number, fractionDigits = 0) {

@@ -384,6 +384,109 @@ test("FinWise full-stack integration and account isolation", {
 
   t.diagnostic("Account preference isolation checks passed");
 
+
+// Display currency authentication and account isolation
+
+  await api("/exchange-rates", {
+    status: 401
+  });
+
+  await api("/settings", {
+    method: "PATCH",
+    body: { currency: "USD" },
+    status: 401
+  });
+
+  assert.equal(settingsA.currency, "INR");
+  assert.equal(settingsB.currency, "INR");
+
+  for (const currency of [
+    "USD", "GBP", "EUR", "CAD", "AUD",
+    "JPY", "AED", "CHF", "SGD", "INR"
+  ]) {
+    const saved = await api("/settings", {
+      method: "PATCH",
+      token: a.token,
+      body: { currency }
+    });
+
+    assert.equal(saved.currency, currency);
+    assert.equal(saved.theme, "dark");
+    assert.equal(saved.notifications.budgetAlerts, true);
+
+    const restored = await api("/settings", {
+      token: a.token
+    });
+
+    assert.equal(restored.currency, currency);
+  }
+
+  await api("/settings", {
+    method: "PATCH",
+    token: a.token,
+    body: { currency: "USD" }
+  });
+
+  await api("/settings", {
+    method: "PATCH",
+    token: b.token,
+    body: { currency: "EUR" }
+  });
+
+  for (const currency of [
+    "INVALID", "usd", "", null, 123
+  ]) {
+    await api("/settings", {
+      method: "PATCH",
+      token: a.token,
+      body: { currency },
+      status: 400
+    });
+  }
+
+  await api("/settings", {
+    method: "PATCH",
+    token: a.token,
+    body: { theme: "dark" }
+  });
+
+  const currencyA = await api("/settings", {
+    token: a.token
+  });
+
+  const currencyB = await api("/settings", {
+    token: b.token
+  });
+
+  assert.equal(currencyA.currency, "USD");
+  assert.equal(currencyB.currency, "EUR");
+
+  t.diagnostic("Currency preference persistence checks passed");
+
+  const unchangedFinance = await api("/finance/snapshot", {
+    token: a.token
+  });
+
+  assert.deepEqual(
+    unchangedFinance.transactions,
+    snapshotA.transactions
+  );
+
+  assert.deepEqual(
+    unchangedFinance.budgets,
+    snapshotA.budgets
+  );
+
+  assert.deepEqual(
+    unchangedFinance.goals,
+    snapshotA.goals
+  );
+
+  t.diagnostic("Original INR financial records preserved");
+
+  t.diagnostic("Currency preference account isolation passed");
+
+
   // Education
 
   const progress = {
