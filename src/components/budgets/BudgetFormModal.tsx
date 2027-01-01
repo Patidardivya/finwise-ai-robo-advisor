@@ -24,7 +24,7 @@ export function BudgetFormModal(props: Props) {
 
 function BudgetForm({ open, onClose, budget, averages }: Props) {
   const { budgets, saveBudget } = useFinance()
-  const { money } = usePreferences()
+  const { baseMoney: money } = usePreferences()
   const { notify } = useToast()
   const used = new Set(budgets.filter((b) => b.id !== budget?.id).map((b) => b.category))
   const available = EXPENSE_CATEGORIES.filter((c) => !used.has(c.id))
@@ -90,7 +90,7 @@ function BudgetForm({ open, onClose, budget, averages }: Props) {
             </Select>
           </Field>
           <Field
-            label="Monthly limit"
+            label="Monthly limit (INR)"
             error={errors.limit}
             hint={average !== undefined ? `Your 6-month average for this category is ${money(average)}.` : undefined}
           >

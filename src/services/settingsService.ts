@@ -2,12 +2,13 @@ import { request } from './apiClient'
 import type { UserSettingsDto } from '@/types/api'
 import type {
   ThemePreference,
+  CurrencyCode,
   NotificationPreferences,
 } from '@/types/app'
 
 export interface SettingsPatch {
   theme?: ThemePreference
-  currency?: 'INR'
+  currency?: CurrencyCode
   notifications?: Partial<NotificationPreferences>
 }
 

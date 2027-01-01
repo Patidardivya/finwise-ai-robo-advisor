@@ -85,7 +85,7 @@ The snapshot returns transactions, budgets and goals.
 
 ### Financial Data Format
 
-- Currency is currently INR.
+- Stored financial records and transaction entry use INR. Display currency conversion does not change recorded monetary values.
 - Monetary API values are integer paise.
 - One rupee equals 100 paise.
 - Financial dates use YYYY-MM-DD format.
@@ -256,9 +256,51 @@ The current engine is mentor-rules-v1.
 
 Authentication required.
 
-Settings include theme, INR currency and notification
-preferences. Notification delivery services are not
+Settings include theme, display currency and notification
+preferences.
+
+Supported display currencies are INR, USD, GBP, EUR,
+CAD, AUD, JPY, AED, CHF and SGD. The default is INR.
+
+Currency preferences are account-specific and do not
+change stored financial records.
+ Notification delivery services are not
 currently implemented.
+
+## Reference Exchange Rates
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | /api/exchange-rates | Retrieve validated INR reference rates |
+
+Authentication required.
+
+The response contains:
+
+- base: INR
+- source: Frankfurter
+- retrievedAt: UTC timestamp
+- stale: whether cached fallback rates are being used
+- rates: currency, unitsPerInr and reference date
+
+The server retrieves reference rates within the preceding
+seven-day date range and selects the latest valid rate
+for each supported foreign currency.
+
+Exchange rates are cached for one hour. During temporary
+provider failures, eligible cached rates may be used for
+up to 24 hours since retrieval.
+
+Future-dated and outdated reference rates are rejected.
+If the selected rate is unavailable, the frontend
+displays INR and explains the fallback.
+
+Converted amounts are approximate display values,
+not historical transaction exchange rates or live
+currency trading quotes.
+
+All transaction entries, budget entries, savings
+contributions and CSV imports remain in INR.
 
 ## Education Progress
 

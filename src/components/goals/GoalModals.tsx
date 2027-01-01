@@ -24,7 +24,7 @@ export function GoalFormModal(props: GoalFormProps) {
 
 function GoalForm({ open, onClose, goal }: GoalFormProps) {
   const { saveGoal } = useFinance()
-  const { money } = usePreferences()
+  const { baseMoney: money } = usePreferences()
   const { notify } = useToast()
   const [name, setName] = useState(goal?.name ?? '')
   const [target, setTarget] = useState(goal ? String(goal.targetAmount) : '')
@@ -91,10 +91,10 @@ function GoalForm({ open, onClose, goal }: GoalFormProps) {
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emergency fund" maxLength={70} autoFocus />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Target amount" error={errors.target}>
+          <Field label="Target amount (INR)" error={errors.target}>
             <Input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0.00" className="font-mono" />
           </Field>
-          <Field label="Already saved" error={errors.saved}>
+          <Field label="Already saved (INR)" error={errors.saved}>
             <Input inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0.00" className="font-mono" />
           </Field>
         </div>
@@ -129,7 +129,7 @@ export function ContributionModal(props: ContributionProps) {
 
 function ContributionForm({ open, onClose, goal }: ContributionProps & { goal: SavingsGoal }) {
   const { addContribution } = useFinance()
-  const { money } = usePreferences()
+  const { baseMoney: money } = usePreferences()
   const { notify } = useToast()
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayISO())
@@ -181,7 +181,7 @@ function ContributionForm({ open, onClose, goal }: ContributionProps & { goal: S
     >
       <form id="contribution-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {submitError && <p role="alert" className="rounded-lg bg-destructive-soft px-3 py-2 text-sm text-destructive">{submitError}</p>}
-        <Field label="Amount" error={errors.amount}>
+        <Field label="Amount (INR)" error={errors.amount}>
           <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="font-mono" autoFocus />
         </Field>
         <Field label="Date" error={errors.date}>

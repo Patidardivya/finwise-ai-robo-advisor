@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { requireAuth } from "./auth.js";
+import { DISPLAY_CURRENCIES } from "./exchange-rates.js";
 
 import type {
   UserPreferences
@@ -25,7 +26,7 @@ const settingsSchema = z.object({
     "system"
   ]).optional(),
 
-  currency: z.literal("INR").optional(),
+  currency: z.enum(DISPLAY_CURRENCIES).optional(),
 
   notifications: notificationsSchema.optional()
 }).strict();
@@ -44,7 +45,7 @@ const defaultSettings = {
 function settingsDto(settings: UserPreferences) {
   return {
     theme: settings.theme,
-    currency: settings.currency,
+    currency: DISPLAY_CURRENCIES.find((code) => code === settings.currency) ?? "INR",
     notifications: {
       budgetAlerts: settings.budgetAlerts,
       goalReminders: settings.goalReminders,

@@ -18,7 +18,7 @@ export function IncomeExpenseChart({ data, height = 280 }: { data: MonthSummary[
             axisLine={false}
             width={56}
             tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }}
-            tickFormatter={(v: number) => money(v, { compact: true })}
+            tickFormatter={(v: number) => Number.isFinite(v) ? money(Number(v.toFixed(2)), { compact: Math.abs(v) >= 1000 }) : ""}
           />
           <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.6 }} content={<ChartTooltip labels={LABELS} />} />
           <Legend

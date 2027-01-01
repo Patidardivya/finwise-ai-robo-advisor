@@ -1,9 +1,11 @@
+import { usePreferences } from '@/hooks/PreferencesProvider'
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
 export function AppLayout() {
+  const { currencyNotice } = usePreferences()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const { pathname } = useLocation()
@@ -37,6 +39,14 @@ export function AppLayout() {
         <Topbar onOpenMobileNav={() => setMobileOpen(true)} />
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 outline-none md:px-6 md:py-8 lg:px-8">
           <div className="mx-auto w-full max-w-7xl">
+            {currencyNotice && (
+              <p
+                role="status"
+                className="mb-5 rounded-xl border border-border bg-card px-4 py-3 text-xs leading-relaxed text-muted-foreground"
+              >
+                {currencyNotice}
+              </p>
+            )}
             <Outlet />
           </div>
         </main>
