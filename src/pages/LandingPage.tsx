@@ -5,6 +5,7 @@ import { DashboardPreview } from '@/components/landing/DashboardPreview'
 import { EarlyProductSection, EducationPreviewSection, AboutSection, FeaturesSection, FinalCtaSection, HowItWorksSection, MentorSection, ProblemSection, ProductPreviewSection, SolutionSection, TrustSection } from '@/components/landing/LandingSections'
 import { MarketingFooter } from '@/components/landing/MarketingFooter'
 import { MarketingNavbar } from '@/components/landing/MarketingNavbar'
+import { USE_MOCK_API } from '@/services/apiClient'
 
 export default function LandingPage() {
   const landingRef = useRef<HTMLDivElement>(null)
@@ -101,7 +102,7 @@ export default function LandingPage() {
                 <ShieldCheck className="size-4 shrink-0 text-primary-strong" aria-hidden="true" />
                 Clear tools and learning to help you make informed choices — no guaranteed outcomes.
               </p>
-              <p data-reveal data-reveal-delay="5" className="mt-2 text-xs text-muted-foreground">Authentication is not connected yet. Get Started opens a registration preview only.</p>
+              {USE_MOCK_API && <p className="mt-2 text-xs text-muted-foreground">Demo mode: registration is available as a preview only.</p>}
             </div>
             <div data-reveal data-reveal-delay="3" className="relative">
               <div className="absolute -top-8 -right-4 size-32 rounded-full bg-primary/10 blur-3xl" aria-hidden="true" />

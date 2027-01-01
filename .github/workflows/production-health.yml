@@ -1,0 +1,33 @@
+name: FinWise Production Health
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finwise-production-health
+  cancel-in-progress: false
+
+jobs:
+  production-health:
+    name: Verify deployed services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.13.0'
+
+      - name: Check production health
+        run: node scripts/check-production-health.mjs

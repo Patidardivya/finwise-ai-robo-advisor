@@ -35,7 +35,7 @@ https://finwise-ai-robo-advisor.onrender.com
 | Database | PostgreSQL, Prisma ORM |
 | AI Service | Python, FastAPI, Pydantic |
 | Authentication | JWT, Scrypt |
-| Testing | Node Test Runner, Python unittest |
+| Testing | Node Test Runner, Python unittest, Playwright |
 | CI | GitHub Actions |
 | Deployment | Docker, Render |
 | Cloud Database | Neon PostgreSQL |
@@ -158,6 +158,42 @@ corepack pnpm --filter @finwise/backend build
 The project also includes automated risk engine,
 financial calculation, security and integration tests.
 
+### Browser Testing
+
+Playwright provides six automated browser tests covering authentication,
+transactions, pagination, financial reports, CSV export and Money Mentor.
+
+Install Chromium:
+
+    corepack pnpm exec playwright install --only-shell chromium
+
+Run browser tests:
+
+    corepack pnpm run test:e2e:types
+    corepack pnpm run test:e2e
+    corepack pnpm run test:e2e:fullstack
+
+Full-stack tests require an activated Python environment,
+a generated Prisma client and a migrated isolated PostgreSQL database.
+
+Local tests use finwise_import_dev. CI uses finwise_ci.
+
+External AI is disabled during browser testing.
+
+### Production Monitoring
+
+Run production service health checks:
+
+    node scripts/check-production-health.mjs
+
+GitHub Actions is configured to check production health daily
+and supports manual execution.
+
+Money Mentor provides privacy-conscious outcome and error logging
+without recording API credentials, prompts or generated answers.
+
+Production health checks do not guarantee external AI availability.
+
 ## Deployment
 
 The production application is deployed using a
@@ -194,10 +230,9 @@ invalid response.
 Rate-limit cooldown and concurrency protection operate
 within each Python process.
 
-Live provider authentication has been verified, but a
-complete AI-generated response remains pending verification.
+Live AI-generated responses have been verified locally and on Render using the experimental GLM free model.
 
-Keep external AI disabled in production until verified.
+External AI remains disabled by default in source configuration. Availability depends on user consent, server configuration and provider capacity.
 Never commit API credentials or expose them to the frontend.
 
 ## Current Limitations

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from threading import Lock
 from time import monotonic
@@ -7,6 +8,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 from .mentor import MentorRequest
+
+
+logger = logging.getLogger("uvicorn.error")
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -163,10 +167,12 @@ def request_openrouter(
     global _cooldown_until
 
     if not _request_lock.acquire(blocking=False):
+        logger.info("openrouter_event reason=busy")
         raise OpenRouterError("AI provider is busy")
 
     try:
         if monotonic() < _cooldown_until:
+            logger.info("openrouter_event reason=cooldown")
             raise OpenRouterError("AI provider is cooling down")
 
         return _request_openrouter(config, conversation)
@@ -213,6 +219,7 @@ def _request_openrouter(
         return parse_openrouter_response(data)
 
     except HTTPError as error:
+        logger.info("openrouter_event reason=http_error status=%d", error.code)
         if error.code == 429:
             delay = retry_delay(
                 error.headers.get("Retry-After")
@@ -225,6 +232,7 @@ def _request_openrouter(
         raise OpenRouterError("AI provider request failed") from None
 
     except (URLError, OSError, ValueError):
+        logger.info("openrouter_event reason=transport_or_decode_failure")
         raise OpenRouterError(
             "AI provider temporarily unavailable"
         ) from None
