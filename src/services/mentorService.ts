@@ -1,12 +1,12 @@
 /** In demo mode this returns static educational answers; the Express contract is not wired. */
-import type { ChatMessage } from '@/types/app'
+import type { ChatMessage, MentorEngineVersion } from '@/types/app'
 import { createId } from '@/utils/cn'
 import { request, USE_MOCK_API } from './apiClient'
 
 export const MENTOR_STATUS = USE_MOCK_API ? 'demo' : 'rule-based'
 
 export interface MentorService {
-  ask(history: ChatMessage[]): Promise<ChatMessage>
+  ask(history: ChatMessage[], allowExternalAi?: boolean): Promise<ChatMessage>
 }
 
 export const SUGGESTED_QUESTIONS = [
@@ -114,13 +114,14 @@ function answerFor(question: string) {
 }
 
 export const mentorService: MentorService = {
-  async ask(history: ChatMessage[]): Promise<ChatMessage> {
+  async ask(history: ChatMessage[], allowExternalAi = false): Promise<ChatMessage> {
     if (!USE_MOCK_API) {
-      const result = await request<{ message: ChatMessage }>(
+      const result = await request<{ message: ChatMessage; engineVersion: MentorEngineVersion; purpose: string }>(
         'mentor/chat',
         {
           method: 'POST',
           body: JSON.stringify({
+            allowExternalAi,
             messages: history.slice(-10).map(
               ({ role, content }) => ({ role, content }),
             ),
@@ -128,7 +129,22 @@ export const mentorService: MentorService = {
         },
       )
 
-      return result.message
+      if (
+        result.purpose !== 'FINANCIAL_EDUCATION' ||
+        !['mentor-rules-v1', 'mentor-openrouter-v1'].includes(result.engineVersion) ||
+        (!allowExternalAi && result.engineVersion === 'mentor-openrouter-v1') ||
+        result.message?.role !== 'assistant' ||
+        typeof result.message.content !== 'string' ||
+        !result.message.content.trim() ||
+        result.message.content.length > 1200
+      ) {
+        throw new Error('Invalid Money Mentor response.')
+      }
+
+      return {
+        ...result.message,
+        engineVersion: result.engineVersion,
+      }
     }
     const last = history[history.length - 1]
     await new Promise((r) => setTimeout(r, 900 + Math.random() * 700))

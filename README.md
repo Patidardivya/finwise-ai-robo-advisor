@@ -21,7 +21,7 @@ https://finwise-ai-robo-advisor.onrender.com
 - Savings goals and contributions
 - Investor risk assessment
 - Educational portfolio simulations
-- Rule-based Money Mentor
+- Hybrid Money Mentor with optional OpenRouter AI responses
 - Financial education and quizzes
 - Persistent user preferences
 - Account export and deletion
@@ -167,12 +167,45 @@ PostgreSQL database.
 Express serves the production React application.
 FastAPI runs internally in the deployment container.
 
+### Optional OpenRouter Integration
+
+Money Mentor supports an optional external AI provider.
+
+Python service environment variables:
+
+- FINWISE_OPENROUTER_ENABLED: Set to 1 to enable external AI. Default: 0.
+- OPENROUTER_API_KEY: Server-side API credential.
+- OPENROUTER_MODEL: Free model identifier. Default: openrouter/free.
+
+The experimental GLM configuration uses z-ai/glm-5.3:free.
+
+External AI responses require explicit user consent.
+Up to 10 recent conversation messages may be forwarded.
+Saved financial records are not automatically shared.
+
+The service requests zero data retention and disallows
+provider data collection. Input and output filters are
+heuristic and cannot guarantee privacy or answer accuracy.
+
+The local engine remains available when the provider is
+disabled, busy, rate limited, unavailable or returns an
+invalid response.
+
+Rate-limit cooldown and concurrency protection operate
+within each Python process.
+
+Live provider authentication has been verified, but a
+complete AI-generated response remains pending verification.
+
+Keep external AI disabled in production until verified.
+Never commit API credentials or expose them to the frontend.
+
 ## Current Limitations
 
 - Portfolio simulations use deterministic allocation rules.
-- Money Mentor uses a rule-based educational engine.
+- Money Mentor uses a rule-based engine by default, with optional external AI responses.
 - Transactions support manual entry and the FinWise CSV format. Direct bank synchronization is not implemented.
-- Live market data and trained ML models are not
+- Live market data and independently trained ML models are not
   currently integrated.
 - Free hosting may experience cold starts.
 

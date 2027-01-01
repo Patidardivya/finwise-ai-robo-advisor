@@ -45,6 +45,14 @@ class MentorResponse(BaseModel):
 
 TOPICS = [
     (
+        r"\b(compound|compounding)\b",
+        """Compound interest occurs when interest is calculated on both the original amount and previously accumulated interest.
+
+For example, 1,000 rupees earning a hypothetical fixed annual rate of 10% becomes 1,100 rupees after one year and 1,210 rupees after two years.
+
+This example assumes annual compounding, no fees and no withdrawals. Actual investment returns are uncertain, and losses are possible."""
+    ),
+    (
         r"\b(emergency|rainy day|safety net)\b",
         """An emergency fund is money reserved for unexpected essential expenses.
 
@@ -91,12 +99,6 @@ Spending categories help show where recorded money was used. The FinWise dashboa
 Interest represents part of the cost of borrowing.
 
 When comparing debt arrangements, important concepts include the interest rate, fees, repayment period and total repayment amount."""
-    ),
-    (
-        r"\b(compound|compounding)\b",
-        """Compound growth occurs when accumulated interest or returns become part of the amount on which future growth is calculated.
-
-Actual investment returns are uncertain, and losses are possible."""
     ),
     (
         r"\b(invest|investing|investment|stocks|bonds|portfolio|diversification)\b",

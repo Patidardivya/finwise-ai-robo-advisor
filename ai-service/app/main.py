@@ -6,10 +6,11 @@ from .portfolio import (
     simulate_portfolio
 )
 
-from .mentor import (
-    MentorRequest,
-    MentorResponse,
-    answer_question
+from .mentor import MentorResponse
+
+from .mentor_hybrid import (
+    HybridMentorRequest,
+    answer_hybrid_question,
 )
 app = FastAPI(title="FinWise AI Service")
 
@@ -31,5 +32,5 @@ def portfolio_simulation(request: PortfolioRequest):
 
 
 @app.post("/mentor/chat", response_model=MentorResponse)
-def mentor_chat(request: MentorRequest):
-    return answer_question(request)
+def mentor_chat(request: HybridMentorRequest):
+    return answer_hybrid_question(request)

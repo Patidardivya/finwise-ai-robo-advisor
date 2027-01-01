@@ -30,7 +30,8 @@ const messageSchema = z.object({
 );
 
 const requestSchema = z.object({
-  messages: z.array(messageSchema).min(1).max(10)
+  messages: z.array(messageSchema).min(1).max(10),
+  allowExternalAi: z.boolean().default(false)
 }).strict().refine(
   (request) =>
     request.messages[request.messages.length - 1]?.role === "user",
@@ -41,7 +42,7 @@ const requestSchema = z.object({
 
 const responseSchema = z.object({
   content: z.string().min(1).max(1200),
-  engineVersion: z.literal("mentor-rules-v1"),
+  engineVersion: z.enum(["mentor-rules-v1", "mentor-openrouter-v1"]),
   purpose: z.literal("FINANCIAL_EDUCATION")
 });
 
@@ -50,6 +51,8 @@ mentorRouter.post(
   requireAuth,
   mentorLimiter,
   async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+
     const result = requestSchema.safeParse(req.body);
 
     if (!result.success) {
@@ -74,7 +77,8 @@ mentorRouter.post(
             "Content-Type": "application/json"
           },
           body: JSON.stringify(result.data),
-          signal: AbortSignal.timeout(5000)
+          redirect: "error",
+          signal: AbortSignal.timeout(result.data.allowExternalAi ? 35000 : 5000)
         }
       );
 
@@ -85,6 +89,13 @@ mentorRouter.post(
       const reply = responseSchema.parse(
         await response.json()
       );
+
+      if (
+        !result.data.allowExternalAi &&
+        reply.engineVersion === "mentor-openrouter-v1"
+      ) {
+        throw new Error("Unexpected external AI response");
+      }
 
       res.json({
         message: {

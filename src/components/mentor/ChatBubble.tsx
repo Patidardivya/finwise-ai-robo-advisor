@@ -65,6 +65,13 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
       {isUser ? <UserAvatar name={profile.name} className="size-8 text-xs" /> : <MentorAvatar />}
       <div className={cn('flex max-w-[85%] flex-col gap-1 md:max-w-[75%]', isUser && 'items-end')}>
         <span className="sr-only">{isUser ? 'You said:' : 'Mentor replied:'}</span>
+        {!isUser && message.engineVersion && (
+          <p className="px-1 text-xs font-medium text-muted-foreground">
+            {message.engineVersion === 'mentor-openrouter-v1'
+              ? 'AI-generated - verify important information'
+              : 'Rule-based response'}
+          </p>
+        )}
         <div
           className={cn(
             'rounded-2xl px-4 py-3 text-sm leading-relaxed',

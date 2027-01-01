@@ -18,6 +18,7 @@ const createMessage = (role: ChatMessage['role'], content: string): ChatMessage 
 export default function MentorPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const [allowExternalAi, setAllowExternalAi] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const listEnd = useRef<HTMLDivElement>(null)
@@ -31,7 +32,7 @@ export default function MentorPage() {
     setPending(true)
     setError(null)
     try {
-      const reply = await mentorService.ask(history)
+      const reply = await mentorService.ask(history, allowExternalAi)
       setMessages([...history, reply])
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The mentor could not respond. Please try again later.')
@@ -64,6 +65,8 @@ export default function MentorPage() {
 
   function reset() {
     setMessages([])
+    setAllowExternalAi(false)
+    setDraft('')
     setError(null)
     inputRef.current?.focus()
   }
@@ -79,7 +82,13 @@ export default function MentorPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone="ai">{MENTOR_STATUS === 'demo' ? 'Demo responses' : 'Rule-based assistant'}</Badge>
+          <Badge tone="ai">
+            {MENTOR_STATUS === 'demo'
+              ? 'Demo responses'
+              : allowExternalAi
+                ? 'AI requested'
+                : 'Rule-based assistant'}
+          </Badge>
           {messages.length > 0 && (
             <Button variant="ghost" size="sm" onClick={reset} disabled={pending}>
               <RotateCcw aria-hidden="true" />
@@ -88,6 +97,39 @@ export default function MentorPage() {
           )}
         </div>
       </header>
+
+      {MENTOR_STATUS !== 'demo' && (
+        <div className="rounded-xl border border-border bg-card p-3">
+          <label className="flex items-start gap-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={allowExternalAi}
+              disabled={pending || (!allowExternalAi && messages.length > 0)}
+              onChange={(event) => setAllowExternalAi(event.target.checked)}
+              aria-describedby="mentor-ai-privacy"
+              className="mt-1 size-4 shrink-0 accent-primary"
+            />
+            <span>Enable optional AI responses</span>
+          </label>
+
+          <p
+            id="mentor-ai-privacy"
+            className="mt-2 text-xs leading-relaxed text-muted-foreground"
+          >
+            When enabled, up to 10 recent chat messages may be sent
+            to OpenRouter and its model providers. Saved financial
+            records are not automatically shared. Avoid entering
+            personal or sensitive information. AI answers may be
+            inaccurate, and local answers are used when necessary.
+          </p>
+
+          {!allowExternalAi && messages.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Start a new chat to enable external AI responses.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-2xl border border-border bg-muted/30 p-4 md:p-6">
         {messages.length === 0 ? (

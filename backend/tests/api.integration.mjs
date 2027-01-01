@@ -672,6 +672,68 @@ test("FinWise full-stack integration and account isolation", {
 
   assert.equal(mentor.message.role, "assistant");
 
+  assert.equal(mentor.engineVersion, "mentor-rules-v1");
+
+  const mentorLocal = await api("/mentor/chat", {
+    method: "POST",
+    token: a.token,
+    body: {
+      allowExternalAi: false,
+      messages: [{
+        role: "user",
+        content: "Explain compound interest"
+      }]
+    }
+  });
+
+  assert.equal(mentorLocal.engineVersion, "mentor-rules-v1");
+  assert.match(mentorLocal.message.content, /1,210/);
+
+  await api("/mentor/chat", {
+    method: "POST",
+    token: a.token,
+    status: 400,
+    body: {
+      allowExternalAi: "true",
+      messages: [{
+        role: "user",
+        content: "Explain budgeting"
+      }]
+    }
+  });
+
+  const mentorPrivate = await api("/mentor/chat", {
+    method: "POST",
+    token: a.token,
+    body: {
+      allowExternalAi: true,
+      messages: [{
+        role: "user",
+        content: "My bank account number is 1234567890."
+      }]
+    }
+  });
+
+  assert.equal(mentorPrivate.engineVersion, "mentor-rules-v1");
+  assert.match(mentorPrivate.message.content, /privacy/i);
+
+  const mentorPersonal = await api("/mentor/chat", {
+    method: "POST",
+    token: a.token,
+    body: {
+      allowExternalAi: true,
+      messages: [{
+        role: "user",
+        content: "Should I buy stocks?"
+      }]
+    }
+  });
+
+  assert.equal(mentorPersonal.engineVersion, "mentor-rules-v1");
+  assert.match(mentorPersonal.message.content, /not a financial advisor/i);
+
+  t.diagnostic("Hybrid Money Mentor consent checks passed");
+
   t.diagnostic("Money Mentor integration passed");
 
   // Account export
