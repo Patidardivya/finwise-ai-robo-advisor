@@ -183,6 +183,57 @@ the import dialog remains open. Users must review existing
 records before starting a new import after an unconfirmed
 request is discarded.
 
+## Financial Reports
+
+The protected frontend route `/reports` uses the
+authenticated account's existing financial snapshot.
+
+No additional API endpoint or database migration
+is required.
+
+Supported reporting periods:
+
+- Month to date
+- Quarter to date
+- Year to date
+- Custom inclusive date ranges
+
+Custom reports support up to 120 calendar months.
+
+Reports calculate recorded income, expenses, net
+savings, savings rates, category totals and monthly
+financial breakdowns.
+
+Savings rates remain unavailable when no income
+is recorded. Months without records are not
+represented as confirmed zero spending.
+
+### CSV Export
+
+Transaction CSV exports contain only transactions
+within the selected report period.
+
+Original monetary amounts remain in INR with
+two decimal places. CSV text is escaped and common
+spreadsheet formula prefixes are neutralized.
+
+Exported files may exceed CSV import limits.
+Formula-safe text may differ from the original.
+
+### PDF Reports
+
+The browser's print and Save as PDF feature generates
+a dedicated financial report without application
+navigation or interactive controls.
+
+Printed reports contain original INR amounts.
+Approximate display currency values and reference
+rate information are included when available.
+
+All report calculations and file generation occur
+in the authenticated browser. Report generation does
+not modify financial records.
+
 ## Risk Assessment Endpoints
 
 | Method | Endpoint | Authentication |

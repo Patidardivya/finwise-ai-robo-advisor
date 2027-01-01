@@ -30,6 +30,7 @@ const BudgetsPage = lazy(() => import('@/pages/BudgetsPage'))
 const GoalsPage = lazy(() => import('@/pages/GoalsPage'))
 const MentorPage = lazy(() => import('@/pages/MentorPage'))
 const InsightsPage = lazy(() => import('@/pages/InsightsPage'))
+const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
 const EducationPage = lazy(() => import('@/pages/EducationPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
@@ -74,6 +75,7 @@ export default function App() {
                         ['budgets', BudgetsPage],
                         ['goals', GoalsPage],
                         ['insights', InsightsPage],
+                        ['reports', ReportsPage],
                       ] as const
                     ).map(([path, Page]) => (
                       <Route

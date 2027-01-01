@@ -11,6 +11,8 @@ https://finwise-ai-robo-advisor.onrender.com
 
 - User registration and JWT authentication
 - Financial dashboard and spending analytics
+- Advanced financial reports with monthly, quarterly, yearly and custom date ranges
+- CSV transaction export and printable PDF financial reports
 - Multi-currency display with ten currencies, account preferences and reference exchange rate conversion
 - Income and expense management
 - CSV transaction import with validation, duplicate warnings and atomic saving

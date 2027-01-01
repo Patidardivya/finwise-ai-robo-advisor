@@ -1,0 +1,111 @@
+.finwise-print-report {
+  display: none;
+}
+
+@media print {
+  html:has(body > .finwise-print-report),
+  body:has(> .finwise-print-report) {
+    background: #fff !important;
+    color: #17212e !important;
+    color-scheme: light !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+  }
+
+  body:has(> .finwise-print-report) > #root {
+    display: none !important;
+  }
+
+  .finwise-print-report {
+    display: block !important;
+    font-family: Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.5;
+    color: #17212e;
+    background: #fff;
+    width: 100%;
+  }
+
+  .finwise-print-report .print-report-heading {
+    border-bottom: 2px solid #0a7a5e;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+
+  .finwise-print-report .print-report-brand {
+    color: #0a7a5e;
+    font-size: 11pt;
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+
+  .finwise-print-report h1 {
+    font-size: 24pt;
+    font-weight: bold;
+    margin: 6px 0;
+  }
+
+  .finwise-print-report h2 {
+    font-size: 13pt;
+    font-weight: bold;
+    margin: 18px 0 8px;
+    break-after: avoid;
+  }
+
+  .finwise-print-report p {
+    margin: 4px 0;
+  }
+
+  .finwise-print-report table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+
+  .finwise-print-report thead {
+    display: table-header-group;
+  }
+
+  .finwise-print-report tr {
+    break-inside: avoid;
+  }
+
+  .finwise-print-report th,
+  .finwise-print-report td {
+    border: 1px solid #d4ded9;
+    padding: 8px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .finwise-print-report th {
+    text-align: left;
+    font-weight: bold;
+  }
+
+  .finwise-print-report td {
+    text-align: right;
+  }
+
+  .finwise-print-report thead th {
+    background: #e8f4ef;
+    color: #17212e;
+    print-color-adjust: exact;
+  }
+
+  .finwise-print-report small {
+    display: block;
+    color: #586678;
+    font-size: 8pt;
+  }
+
+  .finwise-print-report footer {
+    border-top: 1px solid #d4ded9;
+    margin-top: 18px;
+    padding-top: 12px;
+    font-size: 8.5pt;
+    color: #586678;
+    break-inside: avoid;
+  }
+}
