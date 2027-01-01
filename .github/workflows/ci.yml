@@ -152,3 +152,18 @@ jobs:
 
           node --test backend/tests/security.integration.mjs
           node --test backend/tests/api.integration.mjs
+
+      - name: Browser test typecheck
+        run: corepack pnpm run test:e2e:types
+
+      - name: Install Playwright Chromium
+        run: corepack pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Public browser tests
+        run: corepack pnpm run test:e2e
+
+      - name: Full-stack browser tests
+        env:
+          FINWISE_OPENROUTER_ENABLED: '0'
+          OPENROUTER_API_KEY: ''
+        run: corepack pnpm run test:e2e:fullstack

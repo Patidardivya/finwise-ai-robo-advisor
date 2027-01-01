@@ -93,3 +93,23 @@ security certification or financial-model validation.
 This review is based on source-code inspection.
 Formal screen-reader and WCAG conformance testing
 remain pending.
+
+## Stage 17 - Testing and Monitoring
+
+- Six Playwright browser tests passed locally.
+- Browser TypeScript validation passed.
+- 88 Python unit tests passed.
+- GitHub Actions browser testing was configured.
+- All three production health checks passed.
+- Daily production monitoring was configured.
+- Privacy-conscious AI outcome and provider error logging was added.
+- Four observability tests verified selected log-privacy properties.
+
+This addresses browser testing finding A06 and partially
+addresses monitoring finding A09.
+
+GitHub Actions execution and production deployment remain
+subject to final pull request verification.
+
+Formal accessibility certification, comprehensive observability
+and continuous uptime monitoring remain future improvements.
