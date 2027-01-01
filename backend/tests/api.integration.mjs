@@ -75,18 +75,68 @@ async function deleteTestAccount(account) {
   account.deleted = true;
 }
 
-async function createTestAccount(t, password = randomPassword()) {
+async function createTestAccount(t, password = randomPassword(), concurrent = false) {
   const email = `integration-${randomUUID()}@example.com`;
 
-  const registered = await api("/auth/register", {
-    method: "POST",
-    body: {
-      name: "FinWise Integration Test",
-      email,
-      password
-    },
-    status: 201
-  });
+  let registered;
+
+  if (concurrent) {
+    const register = (address) => fetch(`${BASE}/auth/register`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        name: "FinWise Integration Test",
+        email: address,
+        password
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15000)
+    });
+
+    const results = await Promise.all([
+      register(email),
+      register(` ${email.toUpperCase()} `)
+    ]);
+
+    assert.deepEqual(
+      results.map((response) => response.status)
+        .sort((a, b) => a - b),
+      [201, 409]
+    );
+
+    const success = results.find(
+      (response) => response.status === 201
+    );
+
+    const duplicate = results.find(
+      (response) => response.status === 409
+    );
+
+    registered = await success.json();
+
+    assert.equal(
+      (await duplicate.json()).error,
+      "Email already registered"
+    );
+
+    assert.equal(registered.user.email, email);
+
+    t.diagnostic("Concurrent duplicate registration checks passed");
+
+  } else {
+    registered = await api("/auth/register", {
+      method: "POST",
+      body: {
+        name: "FinWise Integration Test",
+        email,
+        password
+      },
+      status: 201
+    });
+  }
 
   const login = await api("/auth/login", {
     method: "POST",
@@ -126,7 +176,7 @@ test("FinWise full-stack integration and account isolation", {
   // Authentication
 
   const a = await createTestAccount(t);
-  const b = await createTestAccount(t, randomBytes(7).toString("hex") + "x");
+  const b = await createTestAccount(t, randomBytes(7).toString("hex") + "x", true);
 
   assert.notEqual(a.id, b.id);
 
@@ -307,6 +357,82 @@ test("FinWise full-stack integration and account isolation", {
   assert.deepEqual(snapshotB.goals, []);
 
   t.diagnostic("Financial records and isolation checks passed");
+
+
+  // Duplicate email registration protection
+
+  const duplicatePassword = `Dup-${randomBytes(4).toString("hex")}`;
+
+  assert.notEqual(duplicatePassword, a.password);
+
+  for (const email of [
+    a.email,
+    a.email.toUpperCase(),
+    `   ${a.email}   `
+  ]) {
+    const rejected = await api("/auth/register", {
+      method: "POST",
+      body: {
+        name: "Duplicate Account Attempt",
+        email,
+        password: duplicatePassword
+      },
+      status: 409
+    });
+
+    assert.equal(
+      rejected.error,
+      "Email already registered"
+    );
+  }
+
+  // Duplicate registration cannot replace the existing password.
+
+  await api("/auth/login", {
+    method: "POST",
+    body: {
+      email: a.email,
+      password: duplicatePassword
+    },
+    status: 401
+  });
+
+  // Original credentials still work with normalized email input.
+
+  const originalLogin = await api("/auth/login", {
+    method: "POST",
+    body: {
+      email: ` ${a.email.toUpperCase()} `,
+      password: a.password
+    }
+  });
+
+  assert.equal(originalLogin.user.id, a.id);
+  assert.equal(originalLogin.user.email, a.email);
+  assert.equal(originalLogin.user.name, "FinWise Integration Test");
+
+  const preservedFinance = await api("/finance/snapshot", {
+    token: originalLogin.token
+  });
+
+  assert.deepEqual(
+    preservedFinance.transactions,
+    snapshotA.transactions
+  );
+
+  assert.deepEqual(
+    preservedFinance.budgets,
+    snapshotA.budgets
+  );
+
+  assert.deepEqual(
+    preservedFinance.goals,
+    snapshotA.goals
+  );
+
+  t.diagnostic("Duplicate email protection checks passed");
+  t.diagnostic("Existing credentials and financial records preserved");
+
 
   // Risk profiling and portfolio
 

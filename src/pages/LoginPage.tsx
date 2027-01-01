@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AuthNotConfiguredError } from '@/services/authService'
+import { ApiError } from '@/services/apiClient'
 import { useAuth } from '@/hooks/AuthProvider'
 import { Button } from '@/components/common/Button'
 import { Card, CardBody } from '@/components/common/Card'
@@ -64,6 +65,17 @@ export default function LoginPage() {
         { replace: true },
       )
     } catch (error) {
+      if (
+        mode === 'register' &&
+        error instanceof ApiError &&
+        error.status === 409
+      ) {
+        setErrors({
+          email: 'An account already exists with this email. Please sign in instead.',
+        })
+        return
+      }
+
       setSubmitError(
         error instanceof AuthNotConfiguredError
           ? error.message
