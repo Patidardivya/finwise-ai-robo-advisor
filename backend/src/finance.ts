@@ -3,6 +3,14 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { requireAuth } from "./auth.js";
+import type { Prisma } from "./generated/prisma/client.js";
+
+import {
+  parseTransactionPageQuery,
+  encodeTransactionCursor,
+  escapeTransactionSearch,
+  type TransactionPageQuery
+} from "./transaction-pagination.js";
 
 import type {
   FinanceTransaction,
@@ -150,6 +158,195 @@ function handleDatabaseError(error: unknown, res: Response) {
     error: "Financial operation failed"
   });
 }
+
+// Paginated transaction history
+
+financeRouter.get("/transactions", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+
+  let query: TransactionPageQuery;
+
+  try {
+    query = parseTransactionPageQuery(req.query);
+  } catch {
+    res.status(400).json({
+      error: "Invalid transaction query parameters"
+    });
+
+    return;
+  }
+
+  const userId: string = res.locals.authUserId;
+
+  const where: Prisma.FinanceTransactionWhereInput = {
+    userId
+  };
+
+  if (query.type) {
+    where.type = query.type;
+  }
+
+  if (query.category) {
+    where.category = query.category;
+  }
+
+  if (query.from || query.to) {
+    where.date = {
+      ...(query.from
+        ? { gte: new Date(`${query.from}T00:00:00.000Z`) }
+        : {}),
+
+      ...(query.to
+        ? { lte: new Date(`${query.to}T00:00:00.000Z`) }
+        : {})
+    };
+  }
+
+  if (query.q) {
+    const search = escapeTransactionSearch(query.q);
+
+    where.OR = [
+      {
+        description: {
+          contains: search,
+          mode: "insensitive"
+        }
+      },
+      {
+        note: {
+          contains: search,
+          mode: "insensitive"
+        }
+      }
+    ];
+  }
+
+  let pageWhere: Prisma.FinanceTransactionWhereInput = where;
+
+  // Select records strictly after the previous page's
+  // final transaction in descending sort order.
+
+  if (query.cursor) {
+    const date = new Date(
+      `${query.cursor.date}T00:00:00.000Z`
+    );
+
+    const createdAt = new Date(
+      query.cursor.createdAt
+    );
+
+    pageWhere = {
+      AND: [
+        where,
+        {
+          OR: [
+            {
+              date: { lt: date }
+            },
+            {
+              date,
+              createdAt: { lt: createdAt }
+            },
+            {
+              date,
+              createdAt,
+              id: { lt: query.cursor.id }
+            }
+          ]
+        }
+      ]
+    };
+  }
+
+  try {
+    const [records, totals, totalCount] =
+      await prisma.$transaction(
+        [
+          prisma.financeTransaction.findMany({
+            where: pageWhere,
+
+            orderBy: [
+              { date: "desc" },
+              { createdAt: "desc" },
+              { id: "desc" }
+            ],
+
+            take: query.limit + 1
+          }),
+
+          prisma.financeTransaction.groupBy({
+            by: ["type"],
+            where,
+
+            _sum: {
+              amountPaise: true
+            },
+
+            _count: {
+              _all: true
+            }
+          }),
+
+          prisma.financeTransaction.count({
+            where: { userId }
+          })
+        ],
+        {
+          isolationLevel: "RepeatableRead"
+        }
+      );
+
+    const hasMore = records.length > query.limit;
+
+    const page = records.slice(0, query.limit);
+
+    const last = page[page.length - 1];
+
+    const nextCursor = hasMore && last
+      ? encodeTransactionCursor({
+          date: dateOnly(last.date),
+          createdAt: last.createdAt.toISOString(),
+          id: last.id
+        })
+      : null;
+
+    const income = totals.find(
+      (row) => row.type === "income"
+    );
+
+    const expenses = totals.find(
+      (row) => row.type === "expense"
+    );
+
+    const matchingCount = totals.reduce(
+      (sum, row) => sum + row._count._all,
+      0
+    );
+
+    res.json({
+      transactions: page.map(transactionDto),
+      limit: query.limit,
+      nextCursor,
+      matchingCount,
+      totalCount,
+
+      totals: {
+        incomePaise: toPaiseNumber(
+          income?._sum.amountPaise ?? 0n
+        ),
+
+        expensePaise: toPaiseNumber(
+          expenses?._sum.amountPaise ?? 0n
+        ),
+
+        currency: "INR"
+      }
+    });
+
+  } catch (error) {
+    handleDatabaseError(error, res);
+  }
+});
 
 // Dashboard snapshot
 

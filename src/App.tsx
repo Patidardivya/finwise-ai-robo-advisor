@@ -60,6 +60,16 @@ export default function App() {
                   }
                 />
                 <Route element={<ProtectedAppLayout />}>
+                  <Route
+                    path="transactions"
+                    element={
+                      <FinanceProvider key="transactions" deferSnapshot>
+                        <Suspense fallback={<PageSkeleton />}>
+                          <TransactionsPage />
+                        </Suspense>
+                      </FinanceProvider>
+                    }
+                  />
                   <Route element={<FinanceDataLayout />}>
                     <Route
                       path="dashboard"
@@ -71,7 +81,6 @@ export default function App() {
                     />
                     {(
                       [
-                        ['transactions', TransactionsPage],
                         ['budgets', BudgetsPage],
                         ['goals', GoalsPage],
                         ['insights', InsightsPage],

@@ -16,9 +16,11 @@ import { addMoney } from '@/utils/money'
 interface FinanceContextValue extends FinanceSnapshot {
   status: AsyncStatus
   loadError: string | null
+  transactionRevision: number
   /** Most recent month in the data; treated as "this month" in the prototype. */
   currentMonth: string
   reload: () => void
+  loadSnapshot: () => void
   addTransaction: (input: TransactionInput) => Promise<void>
   updateTransaction: (id: string, input: TransactionInput) => Promise<void>
   deleteTransaction: (id: string) => Promise<void>
@@ -32,13 +34,24 @@ interface FinanceContextValue extends FinanceSnapshot {
 const EMPTY: FinanceSnapshot = { transactions: [], budgets: [], goals: [] }
 const FinanceContext = createContext<FinanceContextValue | null>(null)
 
-export function FinanceProvider({ children }: { children: ReactNode }) {
+export function FinanceProvider({
+  children,
+  deferSnapshot = false,
+}: {
+  children: ReactNode
+  deferSnapshot?: boolean
+}) {
   const [data, setData] = useState<FinanceSnapshot>(EMPTY)
   const [status, setStatus] = useState<AsyncStatus>('loading')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadKey, setLoadKey] = useState(0)
+  const [transactionRevision, setTransactionRevision] = useState(0)
 
   useEffect(() => {
+    if (deferSnapshot && !USE_MOCK_API && loadKey === 0) {
+      return
+    }
+
     let cancelled = false
     financeService
       .getSnapshot()
@@ -56,16 +69,22 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [loadKey])
+  }, [loadKey, deferSnapshot])
 
-  const reload = useCallback(() => {
+  const loadSnapshot = useCallback(() => {
     setLoadError(null)
     setStatus('loading')
     setLoadKey((k) => k + 1)
   }, [])
 
+  const reload = useCallback(() => {
+    loadSnapshot()
+    setTransactionRevision((value) => value + 1)
+  }, [loadSnapshot])
+
   const addTransaction = useCallback(async (input: TransactionInput) => {
     const created = await financeService.createTransaction(input)
+    setTransactionRevision((value) => value + 1)
     setData((d) => ({
       ...d,
       transactions: [created, ...d.transactions].sort((a, b) => b.date.localeCompare(a.date)),
@@ -74,6 +93,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const updateTransaction = useCallback(async (id: string, input: TransactionInput) => {
     const updated = await financeService.updateTransaction(id, input)
+    setTransactionRevision((value) => value + 1)
     setData((d) => ({
       ...d,
       transactions: d.transactions.map((t) => (t.id === id ? updated : t)).sort((a, b) => b.date.localeCompare(a.date)),
@@ -82,6 +102,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const deleteTransaction = useCallback(async (id: string) => {
     await financeService.deleteTransaction(id)
+    setTransactionRevision((value) => value + 1)
     setData((d) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== id) }))
   }, [])
 
@@ -132,8 +153,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ...data,
       status,
       loadError,
+      transactionRevision,
       currentMonth: USE_MOCK_API ? latestMonth(data.transactions) : todayISO().slice(0, 7),
       reload,
+      loadSnapshot,
       addTransaction,
       updateTransaction,
       deleteTransaction,
@@ -143,7 +166,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       deleteGoal,
       addContribution,
     }),
-    [data, status, loadError, reload, addTransaction, updateTransaction, deleteTransaction, saveBudget, deleteBudget, saveGoal, deleteGoal, addContribution],
+    [data, status, loadError, transactionRevision, reload, loadSnapshot, addTransaction, updateTransaction, deleteTransaction, saveBudget, deleteBudget, saveGoal, deleteGoal, addContribution],
   )
 
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>
