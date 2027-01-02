@@ -1,8 +1,18 @@
-export const MIN_NEW_PASSWORD_LENGTH = 15;
+export const MIN_NEW_PASSWORD_LENGTH = 8;
+
+export const MAX_NEW_PASSWORD_LENGTH = 15;
 
 export const MAX_PASSWORD_LENGTH = 128;
 
 const BLOCKED_PASSWORDS = new Set([
+  "password",
+  "password1",
+  "password123",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "qwerty123",
+  "admin123",
   "passwordpassword",
   "password123456789",
   "123456789012345",
@@ -24,9 +34,9 @@ export function newPasswordError(
 
   if (
     length < MIN_NEW_PASSWORD_LENGTH ||
-    length > MAX_PASSWORD_LENGTH
+    length > MAX_NEW_PASSWORD_LENGTH
   ) {
-    return "Password must contain 15-128 characters.";
+    return "Password must contain 8-15 characters.";
   }
 
   if (

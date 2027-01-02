@@ -10,7 +10,7 @@ test("registration, login, logout and account cleanup", async ({
   test.setTimeout(60000);
 
   const email = `e2e-${randomUUID()}@example.com`;
-  const password = randomBytes(8).toString("hex");
+  const password = randomBytes(6).toString("hex");
 
   let registrationAttempted = false;
   let accountId: string | undefined;

@@ -120,7 +120,7 @@ test("password recovery API and session invalidation", async () => {
       const email =
         `recovery-test-${randomUUID()}@example.com`;
 
-      const password = randomBytes(8).toString("hex");
+      const password = randomBytes(6).toString("hex");
 
       const response = await post("/register", {
         name: "Recovery Test User",
@@ -156,7 +156,7 @@ test("password recovery API and session invalidation", async () => {
     const unverifiedUser = await createUser(false);
 
     // Simulate an existing account created under the old password policy.
-    const legacyPassword = "Legacy12";
+    const legacyPassword = randomBytes(64).toString("hex");
     const salt = randomBytes(16);
 
     const key = scryptSync(legacyPassword, salt, 64, {
@@ -176,7 +176,7 @@ test("password recovery API and session invalidation", async () => {
 
     verifiedUser.password = legacyPassword;
 
-    assert.equal(verifiedUser.password.length, 8);
+    assert.equal(verifiedUser.password.length, 128);
 
     const oldLogin = await post("/login", {
       email: verifiedUser.email,
@@ -259,14 +259,14 @@ test("password recovery API and session invalidation", async () => {
       0,
     );
 
-    const newPassword = randomBytes(8).toString("hex");
+    const newPassword = randomBytes(6).toString("hex");
 
     // Reject mismatched passwords.
     const mismatch = await post("/password-reset/confirm", {
       email: verifiedUser.email,
       token: delivered.token,
       newPassword,
-      confirmPassword: "DifferentPassword123",
+      confirmPassword: "Different-42",
     });
 
     assert.equal(mismatch.status, 400);
@@ -283,9 +283,9 @@ test("password recovery API and session invalidation", async () => {
 
     // Recovery must reject passwords that violate the new policy.
     for (const password of [
-      "Short123",
-      "passwordpassword",
-      "x".repeat(129),
+      "Short12",
+      "password1",
+      "Abcdef123456789!",
     ]) {
       const rejected = await post("/password-reset/confirm", {
         email: verifiedUser.email,

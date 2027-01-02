@@ -211,7 +211,7 @@ export default function LoginPage() {
                     </div>
                     {mode === 'register' && (
                       <p className="text-xs text-muted-foreground">
-                        Use 15-128 characters. A memorable passphrase works well.
+                        Use 8-15 characters. Choose a strong, unique password.
                       </p>
                     )}
                     {errors.password && <p id="auth-password-error" role="alert" className="text-xs font-medium text-destructive">{errors.password}</p>}

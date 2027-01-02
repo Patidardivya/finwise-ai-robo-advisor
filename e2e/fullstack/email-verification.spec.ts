@@ -10,7 +10,7 @@ test("email verification onboarding and sign-in", async ({
   test.setTimeout(90000);
 
   const email = `e2e-${randomUUID()}@example.com`;
-  const password = randomBytes(8).toString("hex");
+  const password = randomBytes(6).toString("hex");
   const correctCode = "01234567";
 
   let verified = false;

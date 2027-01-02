@@ -262,7 +262,7 @@ Never commit credentials or expose them to frontend code.
 - Password recovery requires a previously verified email address.
 - Successful password recovery invalidates previous authenticated sessions.
 - Existing shorter passwords remain compatible.
-- New passwords require 15-128 characters and reject selected common weak passwords.
+- New passwords require 8-15 characters and reject selected common weak passwords.
 - The password blocklist is not a comprehensive compromised-password database.
 
 Email delivery has a shared rolling 24-hour budget of 200
