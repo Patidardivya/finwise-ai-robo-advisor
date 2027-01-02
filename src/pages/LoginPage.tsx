@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AuthNotConfiguredError } from '@/services/authService'
-import { ApiError } from '@/services/apiClient'
+import { ApiError, request } from '@/services/apiClient'
+import { postLoginDestination } from '@/utils/authNavigation'
 import { useAuth } from '@/hooks/AuthProvider'
 import { Button } from '@/components/common/Button'
 import { Card, CardBody } from '@/components/common/Card'
@@ -10,6 +11,7 @@ import { Field, Input } from '@/components/common/FormField'
 import { DashboardPreview } from '@/components/landing/DashboardPreview'
 import { Logo } from '@/components/layout/Logo'
 import { isValidEmail } from '@/utils/validation'
+import { newPasswordError, isExistingPasswordValid } from '../../backend/src/password-policy'
 
 type FormMode = 'login' | 'register'
 type FormErrors = Partial<Record<'name' | 'email' | 'password' | 'confirmPassword', string>>
@@ -42,10 +44,15 @@ export default function LoginPage() {
     if (mode === 'register' && !name.trim()) nextErrors.name = 'Enter your name.'
     else if (mode === 'register' && name.trim().length > 60) nextErrors.name = 'Keep your name under 60 characters.'
     if (!isValidEmail(email)) nextErrors.email = 'Enter a valid email address.'
-    if (!password) nextErrors.password = 'Enter your password.'
-    else if (mode === 'register' && password.length < 8) nextErrors.password = 'Password must contain 8-15 characters.'
-    else if (mode === 'register' && password.length > 15) nextErrors.password = 'Password must contain 8-15 characters.'
-    else if (password.length > 128) nextErrors.password = 'Password must be 128 characters or fewer.'
+    if (!password) {
+      nextErrors.password = 'Enter your password.'
+    } else if (mode === 'register') {
+      const policyError = newPasswordError(password)
+
+      if (policyError) nextErrors.password = policyError
+    } else if (!isExistingPasswordValid(password)) {
+      nextErrors.password = 'Password must be 128 characters or fewer.'
+    }
     if (mode === 'register' && password !== confirmPassword) nextErrors.confirmPassword = 'Passwords do not match.'
 
     setErrors(nextErrors)
@@ -59,11 +66,35 @@ export default function LoginPage() {
       } else {
         await signIn({ email: email.trim(), password })
       }
-      const returnTo = (location.state as { from?: unknown } | null)?.from
-      navigate(
-        typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard',
-        { replace: true },
+      const destination = postLoginDestination(
+        (location.state as { from?: unknown } | null)?.from,
       )
+
+      try {
+        const verification = await request<{
+          verified: boolean
+          deliveryAvailable: boolean
+        }>(
+          'auth/email-verification/status',
+          { signal: AbortSignal.timeout(5000) },
+        )
+
+        if (
+          verification.verified === false &&
+          verification.deliveryAvailable === true
+        ) {
+          navigate('/verify-email', {
+            replace: true,
+            state: { from: destination },
+          })
+          return
+        }
+      } catch {
+        // Optional email verification must not block sign-in
+        // when the service is unavailable.
+      }
+
+      navigate(destination, { replace: true })
     } catch (error) {
       if (
         mode === 'register' &&
@@ -164,7 +195,7 @@ export default function LoginPage() {
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                         autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                        maxLength={129}
+
                         aria-invalid={Boolean(errors.password)}
                         aria-describedby={errors.password ? 'auth-password-error' : undefined}
                         className="pr-12"
@@ -178,6 +209,11 @@ export default function LoginPage() {
                         {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
                       </button>
                     </div>
+                    {mode === 'register' && (
+                      <p className="text-xs text-muted-foreground">
+                        Use 15-128 characters. A memorable passphrase works well.
+                      </p>
+                    )}
                     {errors.password && <p id="auth-password-error" role="alert" className="text-xs font-medium text-destructive">{errors.password}</p>}
                   </div>
                   {mode === 'register' && (
@@ -190,7 +226,7 @@ export default function LoginPage() {
                           value={confirmPassword}
                           onChange={(event) => setConfirmPassword(event.target.value)}
                           autoComplete="new-password"
-                          maxLength={129}
+
                           aria-invalid={Boolean(errors.confirmPassword)}
                           aria-describedby={errors.confirmPassword ? 'auth-confirm-password-error' : undefined}
                           className="pr-12"
@@ -211,6 +247,14 @@ export default function LoginPage() {
                     <p role="alert" className="rounded-lg border border-destructive/25 bg-destructive-soft px-3 py-2.5 text-sm leading-relaxed text-destructive">
                       {submitError}
                     </p>
+                  )}
+                  {mode === 'login' && (
+                    <Link
+                      to="/forgot-password"
+                      className="self-end text-sm font-semibold text-primary-strong hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
                   )}
                   <Button type="submit" loading={submitting} className="mt-1 w-full">
                     {mode === 'register' ? 'Create Account' : 'Sign In'}

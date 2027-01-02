@@ -1,4 +1,5 @@
 import { useAuth } from '@/hooks/AuthProvider'
+import { EmailVerificationSection } from '@/components/settings/EmailVerificationSection'
 import { USE_MOCK_API, request, requestNoContent, getAccessToken } from '@/services/apiClient'
 import { useState, type FormEvent } from 'react'
 import { Download, KeyRound, Lock, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
@@ -14,6 +15,7 @@ import { useToast } from '@/components/common/Toast'
 import { UserAvatar } from '@/components/layout/UserAvatar'
 import { CURRENCY_OPTIONS, isCurrencyCode } from '@/utils/format'
 import { isValidEmail } from '@/utils/validation'
+import { newPasswordError } from '../../backend/src/password-policy'
 
 const NOTIFICATION_LABELS: Record<keyof NotificationPreferences, { label: string; description: string }> = {
   budgetAlerts: { label: 'Budget alerts', description: 'When a category reaches 85% of its monthly budget.' },
@@ -291,6 +293,7 @@ function AccountSection() {
       <CardHeader title="Account" />
 
       <CardBody className="flex flex-col pt-0">
+        <EmailVerificationSection />
         <ChangePasswordSection />
 
         <div className="flex items-center gap-4 border-b border-border py-4">
@@ -472,8 +475,10 @@ function ChangePasswordSection() {
       return
     }
 
-    if (newPassword.length < 8 || newPassword.length > 15) {
-      setError('New password must contain 8 to 15 characters.')
+    const policyError = newPasswordError(newPassword)
+
+    if (policyError) {
+      setError(policyError)
       return
     }
 
@@ -584,7 +589,7 @@ function ChangePasswordSection() {
 
           <Field
             label="New password"
-            hint="Use 8 to 15 characters."
+            hint="Use 15-128 characters or a memorable passphrase."
           >
             <Input
               type="password"

@@ -37,6 +37,10 @@ jobs:
       AI_SERVICE_URL: http://127.0.0.1:8000
       VITE_API_BASE_URL: /api
       FINWISE_OPENROUTER_ENABLED: '0'
+      FINWISE_EMAIL_ENABLED: '0'
+      BREVO_API_KEY: ''
+      BREVO_SENDER_EMAIL: ''
+      ACCOUNT_CODE_SECRET: ''
 
     steps:
       - name: Checkout repository
@@ -93,6 +97,18 @@ jobs:
 
       - name: Backend engine and pagination tests
         run: corepack pnpm --filter @finwise/backend exec tsx --test tests/risk-engine.test.ts tests/exchange-rates.test.ts tests/exchange-rate-service.test.ts tests/transaction-pagination.test.ts
+
+      - name: Account security and recovery tests
+        working-directory: backend
+        run: >-
+          node --import tsx --test
+          tests/password-policy.test.ts
+          tests/account-tokens.test.ts
+          tests/account-token-store.integration.ts
+          tests/email-budget.test.ts
+          tests/email-service.test.ts
+          tests/email-verification.integration.ts
+          tests/password-recovery.integration.ts
 
       - name: Frontend calculation tests
         run: corepack pnpm --filter @finwise/backend exec tsx --test ../tests/frontend-finance.test.ts ../tests/transaction-csv.test.ts ../tests/currency-conversion.test.ts ../tests/exchange-rates-frontend.test.ts ../tests/financial-reports.test.ts ../tests/report-csv.test.ts ../tests/transaction-pages.test.ts
@@ -165,5 +181,6 @@ jobs:
       - name: Full-stack browser tests
         env:
           FINWISE_OPENROUTER_ENABLED: '0'
+          FINWISE_EMAIL_ENABLED: '0'
           OPENROUTER_API_KEY: ''
         run: corepack pnpm run test:e2e:fullstack

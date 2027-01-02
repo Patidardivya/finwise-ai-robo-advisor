@@ -85,7 +85,7 @@ async function send(path: string, init: RequestInit) {
 
   try {
     const token = accessToken
-    const publicAuth = ['auth/login', 'auth/register'].includes(
+    const publicAuth = ['auth/login', 'auth/register', 'auth/password-reset/request', 'auth/password-reset/confirm'].includes(
       path.replace(/^\/+/, ''),
     )
 

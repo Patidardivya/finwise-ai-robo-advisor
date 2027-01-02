@@ -10,6 +10,8 @@ https://finwise-ai-robo-advisor.onrender.com
 ## Features
 
 - User registration and JWT authentication
+- Email verification and optional verification onboarding
+- Secure password recovery and password reset notifications
 - Financial dashboard and spending analytics
 - Advanced financial reports with monthly, quarterly, yearly and custom date ranges
 - CSV transaction export and printable PDF financial reports
@@ -160,7 +162,7 @@ financial calculation, security and integration tests.
 
 ### Browser Testing
 
-Playwright provides six automated browser tests covering authentication,
+Playwright provides eight automated browser tests covering authentication,
 transactions, pagination, financial reports, CSV export and Money Mentor.
 
 Install Chromium:
@@ -178,7 +180,7 @@ a generated Prisma client and a migrated isolated PostgreSQL database.
 
 Local tests use finwise_import_dev. CI uses finwise_ci.
 
-External AI is disabled during browser testing.
+External AI and real transactional email delivery are disabled during browser testing.
 
 ### Production Monitoring
 
@@ -234,6 +236,47 @@ Live AI-generated responses have been verified locally and on Render using the e
 
 External AI remains disabled by default in source configuration. Availability depends on user consent, server configuration and provider capacity.
 Never commit API credentials or expose them to the frontend.
+
+### Optional Transactional Email
+
+FinWise AI uses the Brevo HTTPS API for account verification,
+password recovery and password reset notifications.
+
+Backend environment variables:
+
+- FINWISE_EMAIL_ENABLED: Set to 1 to enable email. Default: 0.
+- BREVO_API_KEY: Server-side Brevo API credential.
+- BREVO_SENDER_EMAIL: Verified email sender.
+- ACCOUNT_CODE_SECRET: Dedicated random 32-byte secret encoded as 64 hexadecimal characters.
+
+Keep the account code secret stable across deployments.
+Never commit credentials or expose them to frontend code.
+
+### Account Security
+
+- Eight-digit email verification and password recovery codes.
+- Codes expire after 10 minutes.
+- Five incorrect attempts invalidate a code.
+- A 60-second resend cooldown applies.
+- Code hashes are bound to account identity and authentication version.
+- Password recovery requires a previously verified email address.
+- Successful password recovery invalidates previous authenticated sessions.
+- Existing shorter passwords remain compatible.
+- New passwords require 15-128 characters and reject selected common weak passwords.
+- The password blocklist is not a comprehensive compromised-password database.
+
+Email delivery has a shared rolling 24-hour budget of 200
+attempts, including a maximum of 150 verification emails.
+
+Email budgets and HTTP rate-limit counters are process-local
+and reset when the backend restarts. Production proxy-aware
+IP rate limiting requires deployment-specific verification.
+
+Email verification onboarding is optional. Email verification
+does not constitute multi-factor authentication.
+
+Live email delivery depends on provider availability and
+valid sender configuration.
 
 ## Current Limitations
 

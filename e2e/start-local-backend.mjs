@@ -28,6 +28,11 @@ for (const key of url.searchParams.keys()) {
 process.env.HOST = "127.0.0.1";
 process.env.PORT = "3101";
 process.env.SERVE_FRONTEND = "true";
+
+process.env.FINWISE_EMAIL_ENABLED = "0";
+delete process.env.BREVO_API_KEY;
+delete process.env.BREVO_SENDER_EMAIL;
+delete process.env.ACCOUNT_CODE_SECRET;
 process.env.AI_SERVICE_URL = "http://127.0.0.1:8100";
 process.env.JWT_SECRET = randomBytes(64).toString("hex");
 

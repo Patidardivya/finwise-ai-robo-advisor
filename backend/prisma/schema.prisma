@@ -14,6 +14,8 @@ model User {
   preferences          UserPreferences?
   educationProgress    EducationProgress?
   authVersion          Int                  @default(0)
+  emailVerifiedAt      DateTime?
+  accountActionTokens  AccountActionToken[]
   financeTransactions  FinanceTransaction[]
   financeBudgets       FinanceBudget[]
   financeGoals         FinanceGoal[]
@@ -24,6 +26,28 @@ model User {
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
   riskAssessments      RiskAssessment[]
+}
+
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model AccountActionToken {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String              @db.Uuid
+  purpose        AccountTokenPurpose
+  tokenHash      String              @unique @db.Char(64)
+  email          String              @db.VarChar(254)
+  authVersion    Int
+  issuedAt       DateTime            @default(now())
+  expiresAt      DateTime
+  failedAttempts Int                 @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
+  @@index([expiresAt])
 }
 
 enum RiskLevel {
