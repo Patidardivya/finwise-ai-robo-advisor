@@ -11,7 +11,7 @@ test("transactions, pagination, reports and Money Mentor workflows", async ({
   test.setTimeout(60000);
 
   const email = `e2e-${randomUUID()}@example.com`;
-  const password = randomBytes(6).toString("hex");
+  const password = randomBytes(8).toString("hex");
 
   const registration = await request.post(
     `${BASE}/api/auth/register`,

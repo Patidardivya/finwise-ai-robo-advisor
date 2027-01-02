@@ -10,7 +10,13 @@ import { ProtectedRoute } from '@/components/common/ProtectedRoute'
 import { AppLayout } from '@/components/layout/AppLayout'
 
 function ProtectedAppLayout() {
-  return <ProtectedRoute><AppLayout /></ProtectedRoute>
+  return (
+    <ProtectedRoute>
+      <EducationProvider>
+        <AppLayout />
+      </EducationProvider>
+    </ProtectedRoute>
+  )
 }
 
 function FinanceDataLayout() {
@@ -23,6 +29,8 @@ function FinanceDataLayout() {
 
 const LandingPage = lazy(() => import('@/pages/LandingPage'))
 const LoginPage = lazy(() => import('@/pages/LoginPage'))
+const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'))
+const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmailPage'))
 const PortfolioPage = lazy(() => import('@/pages/PortfolioPage'))
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'))
 const TransactionsPage = lazy(() => import('@/pages/TransactionsPage'))
@@ -39,73 +47,69 @@ export default function App() {
   return (
     <AuthProvider>
       <PreferencesProvider>
-        <EducationProvider>
-          <ToastProvider>
-            <BrowserRouter>
-              <Routes>
-                <Route
-                  path="/"
-                  element={
+        <ToastProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route
+                path="/"
+                element={
+                  <Suspense fallback={<PageSkeleton />}>
+                    <LandingPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/login"
+                element={
+                  <Suspense fallback={<PageSkeleton />}>
+                    <LoginPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/forgot-password"
+                element={
+                  <Suspense fallback={<PageSkeleton />}>
+                    <ForgotPasswordPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/verify-email"
+                element={
+                  <ProtectedRoute>
                     <Suspense fallback={<PageSkeleton />}>
-                      <LandingPage />
+                      <VerifyEmailPage />
                     </Suspense>
+                  </ProtectedRoute>
+                }
+              />
+              <Route element={<ProtectedAppLayout />}>
+                <Route
+                  path="transactions"
+                  element={
+                    <FinanceProvider key="transactions" deferSnapshot>
+                      <Suspense fallback={<PageSkeleton />}>
+                        <TransactionsPage />
+                      </Suspense>
+                    </FinanceProvider>
                   }
                 />
-                <Route
-                  path="/login"
-                  element={
-                    <Suspense fallback={<PageSkeleton />}>
-                      <LoginPage />
-                    </Suspense>
-                  }
-                />
-                <Route element={<ProtectedAppLayout />}>
+                <Route element={<FinanceDataLayout />}>
                   <Route
-                    path="transactions"
+                    path="dashboard"
                     element={
-                      <FinanceProvider key="transactions" deferSnapshot>
-                        <Suspense fallback={<PageSkeleton />}>
-                          <TransactionsPage />
-                        </Suspense>
-                      </FinanceProvider>
+                      <Suspense fallback={<PageSkeleton />}>
+                        <OverviewPage />
+                      </Suspense>
                     }
                   />
-                  <Route element={<FinanceDataLayout />}>
-                    <Route
-                      path="dashboard"
-                      element={
-                        <Suspense fallback={<PageSkeleton />}>
-                          <OverviewPage />
-                        </Suspense>
-                      }
-                    />
-                    {(
-                      [
-                        ['budgets', BudgetsPage],
-                        ['goals', GoalsPage],
-                        ['insights', InsightsPage],
-                        ['reports', ReportsPage],
-                      ] as const
-                    ).map(([path, Page]) => (
-                      <Route
-                        key={path}
-                        path={path}
-                        element={
-                          <Suspense fallback={<PageSkeleton />}>
-                            <Page />
-                          </Suspense>
-                        }
-                      />
-                    ))}
-                  </Route>
                   {(
                     [
-                      ['portfolio', PortfolioPage],
-                      ['mentor', MentorPage],
-                      ['education', EducationPage],
-                      ['education/:lessonId', EducationPage],
-                      ['settings', SettingsPage],
-                      ['*', NotFoundPage],
+                      ['budgets', BudgetsPage],
+                      ['goals', GoalsPage],
+                      ['insights', InsightsPage],
+                      ['reports', ReportsPage],
                     ] as const
                   ).map(([path, Page]) => (
                     <Route
@@ -119,10 +123,30 @@ export default function App() {
                     />
                   ))}
                 </Route>
-              </Routes>
-            </BrowserRouter>
-          </ToastProvider>
-        </EducationProvider>
+                {(
+                  [
+                    ['portfolio', PortfolioPage],
+                    ['mentor', MentorPage],
+                    ['education', EducationPage],
+                    ['education/:lessonId', EducationPage],
+                    ['settings', SettingsPage],
+                    ['*', NotFoundPage],
+                  ] as const
+                ).map(([path, Page]) => (
+                  <Route
+                    key={path}
+                    path={path}
+                    element={
+                      <Suspense fallback={<PageSkeleton />}>
+                        <Page />
+                      </Suspense>
+                    }
+                  />
+                ))}
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </ToastProvider>
       </PreferencesProvider>
     </AuthProvider>
   )

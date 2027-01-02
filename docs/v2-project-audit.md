@@ -113,3 +113,35 @@ subject to final pull request verification.
 
 Formal accessibility certification, comprehensive observability
 and continuous uptime monitoring remain future improvements.
+
+## Stage 18 - Account Security
+
+Implemented:
+
+- Optional email verification onboarding.
+- Brevo transactional email integration.
+- Eight-digit verification and recovery codes.
+- HMAC-protected codes with expiry, replay and attempt protection.
+- Password recovery and security notifications.
+- Authentication session invalidation after successful recovery.
+- Stronger password policy with legacy account compatibility.
+- Process-local email delivery abuse protection.
+- Automated security and browser regression tests.
+
+Local verification:
+
+- 53 account security tests passed.
+- Four public browser tests passed.
+- Four full-stack browser tests passed.
+- Frontend and backend typechecks and builds passed.
+
+Remaining limitations:
+
+- Email and HTTP rate-limit counters are not persistent.
+- Production proxy-aware rate limiting requires verification.
+- Comprehensive compromised-password screening remains pending.
+- Email verification is not multi-factor authentication.
+- Production deployment and live email verification remain pending.
+
+This work improves account security but does not constitute
+a complete independent security audit.

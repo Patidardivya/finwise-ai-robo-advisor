@@ -5,10 +5,27 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import {
   randomBytes,
+  createHash,
   scrypt,
   timingSafeEqual
 } from "node:crypto";
 import { prisma } from "./db.js";
+import {
+  newPasswordError,
+  isExistingPasswordValid,
+} from "./password-policy.js";
+import { loadVerificationCodeSecret } from "./verification-codes.js";
+import {
+  issueAccountActionToken,
+  verifyAccountEmail,
+  resetAccountPassword,
+} from "./account-token-store.js";
+
+import {
+  loadEmailConfig,
+  sendAccountActionEmail,
+  sendPasswordChangedEmail,
+} from "./email-service.js";
 
 export const authRouter = Router();
 
@@ -31,14 +48,24 @@ const authLimiter = rateLimit({
   }
 });
 
+const existingPasswordSchema = z.string().refine(
+  isExistingPasswordValid,
+  { message: "Invalid password length" },
+);
+
+const newPasswordSchema = z.string().refine(
+  (password) => newPasswordError(password) === null,
+  { message: "Choose a strong password of 15-128 characters" },
+);
+
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
-  password: z.string().min(1).max(128)
+  password: existingPasswordSchema
 });
 
 const registerSchema = loginSchema.extend({
   name: z.string().trim().min(2).max(100),
-  password: z.string().min(8).max(15)
+  password: newPasswordSchema
 });
 
 const publicUser = {
@@ -340,8 +367,8 @@ const passwordChangeLimiter = rateLimit({
 });
 
 const passwordChangeSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(8).max(15)
+  currentPassword: existingPasswordSchema,
+  newPassword: newPasswordSchema
 }).strict().refine(
   (input) => input.currentPassword !== input.newPassword,
   {
@@ -441,7 +468,7 @@ const accountActionLimiter = rateLimit({
 });
 
 const accountPasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(128)
+  currentPassword: existingPasswordSchema
 }).strict();
 
 const deleteAccountSchema = accountPasswordSchema.extend({
@@ -636,4 +663,487 @@ authRouter.post("/delete-account",
       });
     }
   }
+);
+
+// Email verification
+
+const verificationRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  keyGenerator: (_req, res) =>
+    String(res.locals.authUserId),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many verification requests. Please try again later."
+  }
+});
+
+const verificationConfirmLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  keyGenerator: (_req, res) =>
+    String(res.locals.authUserId),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many verification attempts. Please try again later."
+  }
+});
+
+const verificationRequestSchema = z.object({}).strict();
+
+const verificationConfirmSchema = z.object({
+  token: z.string().trim().length(8).regex(/^[0-9]{8}$/)
+}).strict();
+
+authRouter.get("/email-verification/status",
+  requireAuth,
+  async (_req, res) => {
+    try {
+      const user = await prisma.user.findUnique({
+        where: {
+          id: res.locals.authUserId,
+          authVersion: res.locals.authVersion
+        },
+        select: {
+          emailVerifiedAt: true
+        }
+      });
+
+      if (!user) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      let deliveryAvailable = false;
+
+      try {
+        deliveryAvailable = loadEmailConfig() !== null;
+
+        if (deliveryAvailable) {
+          loadVerificationCodeSecret();
+        }
+      } catch {
+        deliveryAvailable = false;
+      }
+
+      res.json({
+        verified: user.emailVerifiedAt !== null,
+        deliveryAvailable
+      });
+    } catch {
+      res.status(503).json({
+        error: "Unable to retrieve verification status"
+      });
+    }
+  }
+);
+
+authRouter.post("/email-verification/request",
+  requireAuth,
+  verificationRequestLimiter,
+  async (req, res) => {
+    const result = verificationRequestSchema.safeParse(
+      req.body === undefined ? {} : req.body
+    );
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Invalid verification request"
+      });
+      return;
+    }
+
+    try {
+      const user = await prisma.user.findUnique({
+        where: {
+          id: res.locals.authUserId,
+          authVersion: res.locals.authVersion
+        },
+        select: {
+          id: true,
+          email: true,
+          authVersion: true,
+          emailVerifiedAt: true
+        }
+      });
+
+      if (!user) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      if (user.emailVerifiedAt !== null) {
+        res.status(409).json({
+          error: "Email is already verified"
+        });
+        return;
+      }
+
+      const config = loadEmailConfig();
+
+      if (!config) {
+        res.status(503).json({
+          error: "Email delivery is currently unavailable"
+        });
+        return;
+      }
+
+      const issued = await issueAccountActionToken(
+        user,
+        "EMAIL_VERIFICATION"
+      );
+
+      if (!issued) {
+        res.status(429).json({
+          error: "Please wait before requesting another verification code"
+        });
+        return;
+      }
+
+      const delivery = await sendAccountActionEmail(
+        config,
+        issued.email,
+        "EMAIL_VERIFICATION",
+        issued.token
+      );
+
+      if (!delivery.accepted) {
+        res.status(503).json({
+          error: "Unable to send verification email. Please try again later."
+        });
+        return;
+      }
+
+      res.status(202).json({
+        message: "Verification email requested successfully"
+      });
+    } catch {
+      res.status(503).json({
+        error: "Email verification is currently unavailable"
+      });
+    }
+  }
+);
+
+authRouter.post("/email-verification/confirm",
+  requireAuth,
+  verificationConfirmLimiter,
+  async (req, res) => {
+    const result = verificationConfirmSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Invalid verification code"
+      });
+      return;
+    }
+
+    try {
+      const user = await prisma.user.findUnique({
+        where: {
+          id: res.locals.authUserId,
+          authVersion: res.locals.authVersion
+        },
+        select: {
+          id: true,
+          email: true,
+          authVersion: true
+        }
+      });
+
+      if (!user) {
+        res.status(401).json({
+          error: "Session expired"
+        });
+        return;
+      }
+
+      const verified = await verifyAccountEmail(
+        user,
+        result.data.token
+      );
+
+      if (!verified) {
+        res.status(400).json({
+          error: "Invalid, expired or locked verification code. Request a new code if necessary."
+        });
+        return;
+      }
+
+      res.json({
+        verified: true
+      });
+    } catch {
+      res.status(503).json({
+        error: "Unable to verify email"
+      });
+    }
+  }
+);
+
+// Password recovery
+
+const resetRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+}).strict();
+
+const resetConfirmSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  token: z.string().trim().length(8).regex(/^[0-9]{8}$/),
+  newPassword: newPasswordSchema,
+  confirmPassword: newPasswordSchema,
+}).strict().refine(
+  (value) => value.newPassword === value.confirmPassword,
+  { message: "Passwords do not match" },
+);
+
+const resetRequestMessage = {
+  message:
+    "If an eligible account exists, password recovery instructions will be sent to its verified email address.",
+};
+
+const resetRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many recovery requests. Please try again later.",
+  },
+});
+
+const resetEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  keyGenerator: (_req, res) =>
+    createHash("sha256")
+      .update(String(res.locals.recoveryEmail))
+      .digest("hex"),
+  standardHeaders: false,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(202).json(resetRequestMessage);
+  },
+});
+
+const resetGlobalLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 100,
+  keyGenerator: () => "password-recovery-global",
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: {
+    error: "Password recovery is temporarily unavailable.",
+  },
+});
+
+const resetConfirmLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many reset attempts. Please try again later.",
+  },
+});
+
+// A bounded in-process queue avoids making response timing
+// depend directly on account lookup or provider delivery.
+
+const recoveryQueue: (() => Promise<void>)[] = [];
+
+const MAX_RECOVERY_QUEUE = 5;
+
+let recoveryWorkerRunning = false;
+
+function enqueueRecovery(task: () => Promise<void>): boolean {
+  if (recoveryQueue.length >= MAX_RECOVERY_QUEUE) {
+    return false;
+  }
+
+  recoveryQueue.push(task);
+
+  if (!recoveryWorkerRunning) {
+    recoveryWorkerRunning = true;
+
+    setImmediate(() => {
+      void processRecoveryQueue();
+    });
+  }
+
+  return true;
+}
+
+async function processRecoveryQueue() {
+  try {
+    while (recoveryQueue.length > 0) {
+      const task = recoveryQueue.shift();
+
+      if (!task) continue;
+
+      try {
+        await task();
+      } catch {
+        console.warn("Password recovery processing failed.");
+      }
+    }
+  } finally {
+    recoveryWorkerRunning = false;
+  }
+}
+
+authRouter.post(
+  "/password-reset/request",
+  resetRequestLimiter,
+  (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+
+    const result = resetRequestSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Enter a valid email address",
+      });
+      return;
+    }
+
+    res.locals.recoveryEmail = result.data.email;
+
+    next();
+  },
+  resetEmailLimiter,
+  resetGlobalLimiter,
+  (_req, res) => {
+    try {
+      const config = loadEmailConfig();
+
+      if (!config) {
+        res.status(503).json({
+          error: "Password recovery is temporarily unavailable",
+        });
+        return;
+      }
+
+      loadVerificationCodeSecret();
+
+      const email: string = res.locals.recoveryEmail;
+
+      const accepted = enqueueRecovery(async () => {
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            email: true,
+            authVersion: true,
+            emailVerifiedAt: true,
+          },
+        });
+
+        if (!user || user.emailVerifiedAt === null) {
+          return;
+        }
+
+        const issued = await issueAccountActionToken(
+          user,
+          "PASSWORD_RESET",
+        );
+
+        if (!issued) {
+          return;
+        }
+
+        const delivery = await sendAccountActionEmail(
+          config,
+          issued.email,
+          "PASSWORD_RESET",
+          issued.token,
+        );
+
+        if (!delivery.accepted) {
+          console.warn("Password recovery email delivery failed.");
+        }
+      });
+
+      if (!accepted) {
+        res.status(503).json({
+          error: "Password recovery is temporarily unavailable",
+        });
+        return;
+      }
+
+      res.status(202).json(resetRequestMessage);
+
+    } catch {
+      res.status(503).json({
+        error: "Password recovery is temporarily unavailable",
+      });
+    }
+  },
+);
+
+authRouter.post(
+  "/password-reset/confirm",
+  resetConfirmLimiter,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+
+    const result = resetConfirmSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        error: "Invalid password reset details",
+      });
+      return;
+    }
+
+    try {
+      const { email, token, newPassword } = result.data;
+
+      const reset = await resetAccountPassword(
+        email,
+        token,
+        () => hashPassword(newPassword),
+      );
+
+      if (!reset) {
+        res.status(400).json({
+          error: "Invalid, expired or previously used recovery code",
+        });
+        return;
+      }
+
+      // Notification failures must not undo a completed reset.
+      try {
+        const config = loadEmailConfig();
+
+        if (config) {
+          const delivery = await sendPasswordChangedEmail(
+            config,
+            reset.email,
+          );
+
+          if (!delivery.accepted) {
+            console.warn("Password change notification failed.");
+          }
+        }
+      } catch {
+        console.warn("Password change notification unavailable.");
+      }
+
+      res.json({
+        message: "Password reset successful. Please sign in again.",
+      });
+
+    } catch {
+      res.status(503).json({
+        error: "Unable to reset password at this time",
+      });
+    }
+  },
 );
