@@ -5,7 +5,7 @@ test("password recovery browser workflow", async ({ page }) => {
 
   const email = "recovery-browser@example.com";
   const code = "01234567";
-  const password = "TestPassword42-extra";
+  const password = "TestPass42-A";
 
   let requests = 0;
   let confirmations = 0;
@@ -156,7 +156,7 @@ test("password recovery browser workflow", async ({ page }) => {
 
   await page.getByLabel("Confirm new password", {
     exact: true,
-  }).fill("DifferentPassword123");
+  }).fill("Different-42");
 
   await reset.click();
 

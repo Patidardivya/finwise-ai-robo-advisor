@@ -290,7 +290,7 @@ export default function ForgotPasswordPage() {
 
                     <Field
                       label="New password"
-                      hint="Use 15-128 characters or a memorable passphrase."
+                      hint="Use 8-15 characters."
                     >
                       <Input
                         type="password"

@@ -6,71 +6,58 @@ import {
   isExistingPasswordValid,
   passwordLength,
   MIN_NEW_PASSWORD_LENGTH,
+  MAX_NEW_PASSWORD_LENGTH,
   MAX_PASSWORD_LENGTH,
 } from "../src/password-policy.js";
 
-test("new passwords require at least 15 characters", () => {
-  assert.equal(MIN_NEW_PASSWORD_LENGTH, 15);
-
-  assert.ok(newPasswordError("abcde123456789"));
-
-  assert.equal(
-    newPasswordError("River stone 7AM"),
-    null,
-  );
+test("new passwords require at least eight characters", () => {
+  assert.equal(MIN_NEW_PASSWORD_LENGTH, 8);
+  assert.ok(newPasswordError("Abc1234"));
+  assert.equal(newPasswordError("River7AM"), null);
 });
 
-test("passwords support up to 128 characters", () => {
-  const password = "abcde".repeat(25) + "xyz";
-
-  assert.equal(password.length, 128);
-  assert.equal(MAX_PASSWORD_LENGTH, 128);
-  assert.equal(newPasswordError(password), null);
-  assert.ok(newPasswordError(password + "a"));
+test("new passwords allow a maximum of 15 characters", () => {
+  assert.equal(MAX_NEW_PASSWORD_LENGTH, 15);
+  assert.equal(newPasswordError("River stone 7AM"), null);
+  assert.ok(newPasswordError("River stone 7AM!"));
 });
 
-test("passphrases with spaces are supported", () => {
-  assert.equal(
-    newPasswordError("green rivers meet quiet mountains"),
-    null,
-  );
+test("passwords with spaces are supported", () => {
+  assert.equal(newPasswordError("green rivers"), null);
 });
 
 test("obvious weak passwords are rejected", () => {
   for (const password of [
-    "passwordpassword",
-    "PASSWORDPASSWORD",
-    "123456789012345",
-    "FinWiseAIPassword",
-    "a".repeat(20),
-    " ".repeat(20),
+    "password",
+    "PASSWORD123",
+    "12345678",
+    "qwerty123",
+    "admin123",
+    "a".repeat(10),
+    " ".repeat(10),
   ]) {
     assert.ok(newPasswordError(password));
   }
 });
 
 test("passwords do not require arbitrary composition rules", () => {
-  assert.equal(
-    newPasswordError("quietmountainriver"),
-    null,
-  );
+  assert.equal(newPasswordError("quietmountain"), null);
 });
 
-test("existing shorter passwords remain compatible", () => {
-  for (const value of [
+test("existing longer and shorter passwords remain compatible", () => {
+  assert.equal(MAX_PASSWORD_LENGTH, 128);
+
+  for (const password of [
     "Legacy12",
     "old password",
     "abc",
+    "a".repeat(128),
   ]) {
-    assert.equal(isExistingPasswordValid(value), true);
+    assert.equal(isExistingPasswordValid(password), true);
   }
 
   assert.equal(isExistingPasswordValid(""), false);
-
-  assert.equal(
-    isExistingPasswordValid("x".repeat(129)),
-    false,
-  );
+  assert.equal(isExistingPasswordValid("a".repeat(129)), false);
 });
 
 test("Unicode password length counts code points", () => {
@@ -78,4 +65,5 @@ test("Unicode password length counts code points", () => {
 
   assert.equal(passwordLength(password), 15);
   assert.equal(newPasswordError(password), null);
+  assert.ok(newPasswordError(password + "B"));
 });

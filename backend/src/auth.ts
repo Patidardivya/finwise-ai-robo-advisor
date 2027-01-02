@@ -55,7 +55,7 @@ const existingPasswordSchema = z.string().refine(
 
 const newPasswordSchema = z.string().refine(
   (password) => newPasswordError(password) === null,
-  { message: "Choose a strong password of 15-128 characters" },
+  { message: "Choose a strong password of 8-15 characters" },
 );
 
 const loginSchema = z.object({

@@ -44,7 +44,7 @@ async function api(path, {
 }
 
 function randomPassword() {
-  return randomBytes(8).toString("hex");
+  return randomBytes(4).toString("hex");
 }
 
 async function deleteTestAccount(account) {
@@ -186,13 +186,13 @@ test("FinWise full-stack integration and account isolation", {
 
   // Password policy regression tests
 
-  for (const length of [14, 129]) {
+  for (const length of [7, 16]) {
     await api("/auth/register", {
       method: "POST",
       body: {
         name: "Password Policy Test",
         email: `integration-${randomUUID()}@example.com`,
-        password: "x".repeat(length)
+        password: "Abcdef123456789!".slice(0, length)
       },
       status: 400
     });
@@ -206,14 +206,14 @@ test("FinWise full-stack integration and account isolation", {
     token: a.token,
     body: {
       currentPassword: a.password,
-      newPassword: "x".repeat(14)
+      newPassword: "Abc1234"
     },
     status: 400
   });
 
-  const newPassword = randomBytes(64).toString("hex");
+  const newPassword = randomBytes(7).toString("hex") + "x";
 
-  assert.equal(newPassword.length, 128);
+  assert.equal(newPassword.length, 15);
 
   await api("/auth/change-password", {
     method: "POST",
@@ -361,7 +361,7 @@ test("FinWise full-stack integration and account isolation", {
 
   // Duplicate email registration protection
 
-  const duplicatePassword = `Dup-${randomBytes(8).toString("hex")}`;
+  const duplicatePassword = `Dup-${randomBytes(5).toString("hex")}`;
 
   assert.notEqual(duplicatePassword, a.password);
 
